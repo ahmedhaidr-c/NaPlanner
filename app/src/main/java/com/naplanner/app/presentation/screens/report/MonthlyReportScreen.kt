@@ -1,5 +1,7 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
 package com.naplanner.app.presentation.screens.report
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -727,7 +729,8 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
 
 // ---------- helpers ----------
 
-@Composable
+// Plain function (no @Composable): it is also called from non-composable
+// SAF callbacks and coroutine onClick lambdas.
 private fun monthTitle(year: Int, month: Int): String =
     DateUtils.formatMonthYear(year, month, Locale.getDefault())
 

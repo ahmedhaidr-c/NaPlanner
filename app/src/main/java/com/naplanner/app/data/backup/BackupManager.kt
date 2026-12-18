@@ -68,10 +68,10 @@ class BackupManager(
         put("achievements", JSONArray(metaDao.achievementsList().map { it.toJson() }))
         put("productivityHistory", JSONArray(metaDao.exportHistoryAll().map { it.toJson() }))
         // v2 tables (absent in old backups)
-        put("templates", JSONArray(templateDao?.allTemplates()?.map { it.toJson() } ?: emptyList()))
-        put("templateTasks", JSONArray(templateDao?.allTemplateTasks()?.map { it.toJson() } ?: emptyList()))
-        put("focusSessions", JSONArray(focusDao?.allSessions()?.map { it.toJson() } ?: emptyList()))
-        put("focusInterruptions", JSONArray(focusDao?.allInterruptions()?.map { it.toJson() } ?: emptyList()))
+        put("templates", JSONArray(templateDao?.allTemplates().orEmpty().map { it.toJson() }))
+        put("templateTasks", JSONArray(templateDao?.allTemplateTasks().orEmpty().map { it.toJson() }))
+        put("focusSessions", JSONArray(focusDao?.allSessions().orEmpty().map { it.toJson() }))
+        put("focusInterruptions", JSONArray(focusDao?.allInterruptions().orEmpty().map { it.toJson() }))
         put("monthlyReflections", JSONArray((reportDao?.let { rd ->
             var list: List<MonthlyReflectionEntity> = emptyList()
             // small trick: reuse observe + first

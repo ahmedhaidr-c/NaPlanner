@@ -6,6 +6,7 @@ import androidx.room.Index
 import androidx.room.PrimaryKey
 import com.naplanner.app.domain.model.Category
 import com.naplanner.app.domain.model.DailyReview
+import com.naplanner.app.domain.model.FocusSession
 import com.naplanner.app.domain.model.FocusSessionType
 import com.naplanner.app.domain.model.FocusStatus
 import com.naplanner.app.domain.model.Goal
@@ -360,6 +361,14 @@ fun MonthlyReflection.toEntity(): MonthlyReflectionEntity = MonthlyReflectionEnt
 fun ExportHistoryEntity.toDomain(): ExportRecord = ExportRecord(
     id = id, format = format, scope = scope, fileName = fileName,
     itemCount = itemCount, createdAt = createdAt
+)
+
+fun FocusSessionEntity.toDomain(): FocusSession = FocusSession(
+    id = id, taskId = taskId, taskTitle = taskTitle, categoryId = categoryId,
+    plannedMinutes = plannedMinutes, type = type, startedAt = startedAt,
+    endedAt = endedAt, focusMillis = focusMillis, pauseMillis = pauseMillis,
+    status = status, interruptionCount = interruptionCount, pomodoroIndex = pomodoroIndex,
+    startedAtEpochDay = startedAtEpochDay, startedAtMinuteOfDay = startedAtMinuteOfDay
 )
 
 fun TemplateEntity.toDomain(tasks: List<TemplateTaskEntity>): Template = Template(

@@ -1,6 +1,7 @@
 package com.naplanner.app.data.focus
 
 import com.naplanner.app.data.local.dao.FocusDao
+import com.naplanner.app.data.local.dao.MetaDao
 import com.naplanner.app.data.local.entity.FocusInterruptionEntity
 import com.naplanner.app.data.local.entity.FocusSessionEntity
 import com.naplanner.app.data.local.entity.toDomain
@@ -26,6 +27,7 @@ import java.time.ZoneId
  */
 class FocusRepository(
     private val dao: FocusDao,
+    private val metaDao: MetaDao? = null,
     private val settingsStore: FocusSettingsStore? = null
 ) {
 
@@ -172,9 +174,12 @@ class FocusRepository(
             .maxByOrNull { (_, list) -> list.sumOf { it.focusMillis } }
             ?.key
 
+        val catNames: Map<Long, String> = metaDao?.categories().orEmpty()
+            .associate { it.id to it.name }
         val byCategory = completedOnly.filter { it.categoryId != null }
             .groupBy { it.categoryId }
-            .map { (cat, list) -> (cat ?: 0L) to list.sumOf { it.focusMillis } }
+            .map { (cat, list) -> (catNames[cat ?: 0L] ?: "#$cat") to list.sumOf { it.focusMillis } }
+            .sortedByDescending { it.second }
 
         // Last 14 days series for the chart.
         val series = (today - 13..today).map { day ->

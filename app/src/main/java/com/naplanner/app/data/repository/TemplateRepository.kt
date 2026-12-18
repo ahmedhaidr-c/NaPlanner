@@ -5,6 +5,7 @@ import android.net.Uri
 import com.naplanner.app.data.local.dao.TemplateDao
 import com.naplanner.app.data.local.entity.TemplateEntity
 import com.naplanner.app.data.local.entity.toDomain
+import com.naplanner.app.data.local.entity.toEntity
 import com.naplanner.app.data.local.entity.TemplateTaskEntity
 import com.naplanner.app.domain.model.Priority
 import com.naplanner.app.domain.model.Subtask
@@ -34,11 +35,11 @@ class TemplateRepository(
         dao.observeTemplates().map { list -> list.map { it.toDomain(emptyList()) } }
 
     suspend fun allTemplates(): List<Template> =
-        dao.allTemplates().map { t -> t.toDomain(dao.tasksOf(t.id).map { it.toDomain() }) }
+        dao.allTemplates().map { t -> t.toDomain(dao.tasksOf(t.id)) }
 
     suspend fun templateById(id: Long): Template? =
         dao.templateById(id)?.let { t ->
-            t.toDomain(dao.tasksOf(t.id).map { it.toDomain() })
+            t.toDomain(dao.tasksOf(t.id))
         }
 
     suspend fun tasksOfTemplate(id: Long): List<TemplateTask> =
@@ -290,7 +291,7 @@ class TemplateRepository(
 
     companion object {
         private fun tt(title: String, minutes: Int, start: Int? = null, subtasks: List<String> = emptyList()) =
-            TemplateTaskEntity(title = title, durationMinutes = minutes, startMinutes = start,
+            TemplateTaskEntity(templateId = 0L, title = title, durationMinutes = minutes, startMinutes = start,
                 subtasksCsv = subtasks.joinToString("|"))
 
         /** 17 prebuilt templates across study / health / productivity / growth. */

@@ -106,7 +106,7 @@ class SettingsViewModel(
 
     fun importFrom(uri: Uri, onDone: (Boolean) -> Unit) {
         viewModelScope.launch {
-            val ok = withContext(Dispatchers.IO) { backup.importFrom(uri) }
+            val ok = withContext(Dispatchers.IO) { backup.restoreReplace(uri) }
             onDone(ok)
         }
     }

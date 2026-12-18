@@ -56,9 +56,9 @@ class AppContainer(context: Context) {
         settings.current().weekStart
     }
     val templateRepository = TemplateRepository(appContext, templateDao, tasksRepository, metaRepository)
-    val focusRepository = FocusRepository(focusDao, focusSettings)
-    val widgetUpdater = com.naplanner.app.data.widget.WidgetUpdater(appContext)
     val focusSettings = FocusSettingsStore(appContext)
+    val focusRepository = FocusRepository(focusDao, metaDao, focusSettings)
+    val widgetUpdater = com.naplanner.app.data.widget.WidgetUpdater(appContext)
 
     fun onAppStart() {
         appScope.launch {

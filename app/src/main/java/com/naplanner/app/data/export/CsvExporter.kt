@@ -51,7 +51,7 @@ class CsvExporter(
         var count = 0
         out.use { stream ->
             val writer = OutputStreamWriter(stream, Charsets.UTF_8)
-            writer.write('\uFEFF') // BOM so Arabic shows correctly in Excel
+            writer.write("\uFEFF") // BOM so Arabic shows correctly in Excel
             rows.forEach { line ->
                 writer.write(line)
                 writer.write("\r\n")

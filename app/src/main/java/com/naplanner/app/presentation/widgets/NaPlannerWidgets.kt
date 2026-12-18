@@ -10,7 +10,6 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
-import androidx.glance.appwidget.CircularProgressIndicator
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
 import androidx.glance.appwidget.cornerRadius
@@ -157,16 +156,13 @@ class DailyProgressWidget : GlanceAppWidget() {
                             style = TextStyle(fontWeight = FontWeight.Medium)
                         )
                         Spacer(GlanceModifier.height(8.dp))
-                        CircularProgressIndicator(
-                            progress = state.rate.coerceIn(0f, 1f),
-                            modifier = GlanceModifier.size(52.dp)
+                        // Glance has no determinate progress ring; show the
+                        // completion percent as the primary visual instead.
+                        Text(
+                            "${(state.rate.coerceIn(0f, 1f) * 100).toInt()}%",
+                            style = TextStyle(fontWeight = FontWeight.Bold, fontSize = 22.sp)
                         )
                         Spacer(GlanceModifier.height(6.dp))
-                        Text(
-                            "${(state.rate * 100).toInt()}%",
-                            style = TextStyle(fontWeight = FontWeight.Bold)
-                        )
-                        Spacer(GlanceModifier.height(4.dp))
                         Text(
                             context.getString(R.string.widget_completed_fmt, state.completed) +
                                 " · " +

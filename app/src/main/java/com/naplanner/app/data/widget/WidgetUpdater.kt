@@ -26,16 +26,20 @@ class WidgetUpdater(private val context: Context) {
     )
 
     suspend fun updateAll() {
-        try {
-            widgets.forEach { widget ->
-                try {
-                    widget.updateAll(context)
-                } catch (e: Exception) {
-                    // ignore single-widget failures
-                }
+        // updateAll is a companion-object function per widget class in Glance,
+        // so it must be called on the class, not on an instance.
+        val refreshes: List<suspend () -> Unit> = listOf(
+            { DailyProgressWidget.updateAll(context) },
+            { TodayTasksWidget.updateAll(context) },
+            { FocusTimerWidget.updateAll(context) },
+            { WeeklyProgressWidget.updateAll(context) }
+        )
+        refreshes.forEach { refresh ->
+            try {
+                refresh()
+            } catch (e: Exception) {
+                // ignore single-widget failures
             }
-        } catch (e: Exception) {
-            // Widgets are a passive surface; never crash data flows for them.
         }
     }
 

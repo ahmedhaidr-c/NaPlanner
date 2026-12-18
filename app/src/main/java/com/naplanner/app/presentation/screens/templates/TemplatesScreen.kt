@@ -1,5 +1,7 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
 package com.naplanner.app.presentation.screens.templates
 
+import androidx.compose.material3.ExperimentalMaterial3Api
 import android.net.Uri
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -22,6 +24,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -244,7 +247,7 @@ fun TemplatesScreen(container: AppContainer, onBack: () -> Unit) {
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                items(listOf(
+                itemsIndexed(listOf(
                     R.string.templates_mine,
                     R.string.templates_recommended,
                     R.string.templates_recent,
@@ -441,6 +444,9 @@ private fun ApplyTemplateDialog(
     var tasks by remember { mutableStateOf<List<TemplateTask>>(emptyList()) }
     var dateEpochDay by remember { mutableStateOf(DateUtils.todayEpochDay()) }
     var loaded by remember { mutableStateOf(false) }
+    // Composable lookup precomputed here: onClick lambdas cannot call
+    // @Composable templateTaskName().
+    val taskLabels = tasks.associate { t -> t.position to (templateTaskName(t) to (t.startMinutes ?: 0)) }
 
     androidx.compose.runtime.LaunchedEffect(template.id) {
         tasks = vm.tasksOf(template.id)
@@ -485,10 +491,7 @@ private fun ApplyTemplateDialog(
         },
         confirmButton = {
             TextButton(onClick = {
-                val overrides = tasks.mapIndexed { idx, t ->
-                    t.position to (templateTaskName(t) to (t.startMinutes ?: 0))
-                }.toMap()
-                vm.applyTemplate(template.id, dateEpochDay, overrides) { count ->
+                vm.applyTemplate(template.id, dateEpochDay, taskLabels) { count ->
                     onApplied(count)
                 }
             }) {
@@ -511,8 +514,12 @@ private fun TemplateEditorDialog(
     existing: Template?,
     onDismiss: () -> Unit
 ) {
-    var name by remember { mutableStateOf(existing?.name?.let { templateKeyToDisplay(it) } ?: "") }
-    var description by remember { mutableStateOf(existing?.description?.let { templateKeyToDisplay(it) } ?: "") }
+    // Precompute display names in composable context: remember's
+    // calculation lambda is not composable.
+    val initialName = existing?.name?.let { templateKeyToDisplay(it) } ?: ""
+    val initialDescription = existing?.description?.let { templateKeyToDisplay(it) } ?: ""
+    var name by remember { mutableStateOf(initialName) }
+    var description by remember { mutableStateOf(initialDescription) }
     var tasks by remember { mutableStateOf(existing?.tasks ?: listOf(TemplateTask(title = ""))) }
     val context = LocalContext.current
 
