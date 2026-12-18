@@ -201,12 +201,13 @@ class TemplateRepository(
     suspend fun ensurePrebuiltTemplates() {
         if (dao.prebuiltTemplates().isNotEmpty()) return
         PREBUILT.forEach { (template, tasks) ->
+            // PREBUILT already holds entities; map with plain copy().
             val id = dao.insertTemplate(
-                template.toEntity().copy(createdAt = System.currentTimeMillis())
+                template.copy(createdAt = System.currentTimeMillis())
             )
             dao.insertTemplateTasks(
                 tasks.mapIndexed { index, t ->
-                    t.toEntity().copy(templateId = id, position = index)
+                    t.copy(templateId = id, position = index)
                 }
             )
         }
