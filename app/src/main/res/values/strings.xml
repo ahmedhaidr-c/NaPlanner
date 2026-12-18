@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NaPlanner</string>
+    <string name="tagline">Plan your day. Complete your tasks. Track your growth.</string>
+
+    <!-- Common -->
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="save">Save</string>
+    <string name="delete">Delete</string>
+    <string name="edit">Edit</string>
+    <string name="done">Done</string>
+    <string name="close">Close</string>
+    <string name="clear_time">No time</string>
+    <string name="error_generic">Something went wrong. Please try again.</string>
+    <string name="all_day">All-day</string>
+    <string name="today_word">Today</string>
+    <string name="view_all">View all</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">Home</string>
+    <string name="nav_tasks">Tasks</string>
+    <string name="nav_calendar">Calendar</string>
+    <string name="nav_analytics">Analytics</string>
+    <string name="nav_more">More</string>
+
+    <!-- Greeting -->
+    <string name="good_morning">Good morning</string>
+    <string name="good_afternoon">Good afternoon</string>
+    <string name="good_evening">Good evening</string>
+    <string name="good_night">Good night</string>
+    <string name="greeting_name">Hello, %1$s</string>
+    <string name="greeting_anonymous">Hello</string>
+
+    <!-- Dashboard -->
+    <string name="today_progress">Today\'s Progress</string>
+    <string name="tasks_total">Total</string>
+    <string name="tasks_completed">Completed</string>
+    <string name="tasks_remaining">Remaining</string>
+    <string name="tasks_overdue">Overdue</string>
+    <string name="today_tasks">Today\'s Tasks</string>
+    <string name="performance_summary">Performance</string>
+    <string name="productivity_score">Productivity Score</string>
+    <string name="weekly_progress">Weekly Progress</string>
+    <string name="current_streak">Current Streak</string>
+    <string name="streak_days">%1$d days</string>
+    <string name="quote_of_day">Quote of the day</string>
+    <string name="of_tasks">%1$d of %2$d tasks</string>
+    <string name="no_tasks_today">No tasks planned for today</string>
+    <string name="no_tasks_today_sub">Add your first task and start building your streak</string>
+    <string name="all_done_msg">All planned tasks are done. Great job!</string>
+    <string name="days_fmt">%1$d d</string>
+    <string name="minutes_fmt">%1$d min</string>
+    <string name="hours_fmt">%1$d h</string>
+    <string name="tasks_count_fmt">%1$d tasks</string>
+
+    <!-- Task editor -->
+    <string name="add_task">Add Task</string>
+    <string name="edit_task">Edit Task</string>
+    <string name="field_title">Title</string>
+    <string name="field_title_hint">What do you want to accomplish?</string>
+    <string name="field_description">Description</string>
+    <string name="field_description_hint">More details (optional)</string>
+    <string name="schedule">Schedule</string>
+    <string name="pick_date">Date</string>
+    <string name="pick_start_time">Start time</string>
+    <string name="pick_end_time">End time</string>
+    <string name="duration_label">Expected duration</string>
+    <string name="reminder_label">Reminder</string>
+    <string name="reminder_none">No reminder</string>
+    <string name="reminder_at_time">At task time</string>
+    <string name="reminder_before">%1$d min before</string>
+    <string name="priority_label">Priority</string>
+    <string name="prio_low">Low</string>
+    <string name="prio_medium">Medium</string>
+    <string name="prio_high">High</string>
+    <string name="prio_urgent">Urgent</string>
+    <string name="category_label">Category</string>
+    <string name="add_category">New category</string>
+    <string name="category_name">Category name</string>
+    <string name="choose_icon">Icon</string>
+    <string name="choose_color">Color</string>
+    <string name="repeat_label">Repeat</string>
+    <string name="repeat_none">Once</string>
+    <string name="repeat_daily">Daily</string>
+    <string name="repeat_weekly">Weekly</string>
+    <string name="repeat_monthly">Monthly</string>
+    <string name="repeat_yearly">Yearly</string>
+    <string name="repeat_custom">Custom</string>
+    <string name="every_label">Every</string>
+    <string name="interval_days">days</string>
+    <string name="interval_weeks">weeks</string>
+    <string name="interval_months">months</string>
+    <string name="weekly_on">Repeat on</string>
+    <string name="monthly_day_of_month">Day of month</string>
+    <string name="yearly_month">Month</string>
+    <string name="yearly_day">Day</string>
+    <string name="subtasks_label">Subtasks</string>
+    <string name="add_subtask">Add subtask</string>
+    <string name="subtask_hint">Break it down…</string>
+    <string name="subtasks_progress">%1$d/%2$d</string>
+    <string name="notes_label">Notes</string>
+    <string name="notes_hint">Extra notes…</string>
+    <string name="task_saved">Task saved</string>
+    <string name="task_deleted">Task deleted</string>
+    <string name="delete_task_confirm">Delete this task and all its history?</string>
+    <string name="title_required">Title is required</string>
+    <string name="more_options">More options</string>
+
+    <!-- Task list -->
+    <string name="mark_done">Mark as done</string>
+    <string name="undo_complete">Undo completion</string>
+    <string name="complete_late_title">Complete late?</string>
+    <string name="complete_late_msg">This task is past its scheduled time. Complete it anyway (logged as completed late)?</string>
+    <string name="postpone_label">Postpone</string>
+    <string name="postpone_day">1 day</string>
+    <string name="postpone_week">1 week</string>
+    <string name="postpone_pick">Pick a date</string>
+    <string name="postponed_to">Postponed to %1$s</string>
+    <string name="change_time">Change time</string>
+    <string name="set_priority">Priority</string>
+    <string name="status_upcoming">Upcoming</string>
+    <string name="status_in_progress">In progress</string>
+    <string name="status_completed">Completed</string>
+    <string name="status_missed">Missed</string>
+    <string name="status_postponed">Postponed</string>
+    <string name="status_cancelled">Cancelled</string>
+    <string name="filter_all">All</string>
+    <string name="filter_today">Today</string>
+    <string name="filter_upcoming">Upcoming</string>
+    <string name="filter_completed">Completed</string>
+    <string name="filter_overdue">Overdue</string>
+    <string name="empty_tasks">No tasks here yet</string>
+    <string name="empty_tasks_sub">Tap the button to add your first task</string>
+    <string name="overdue_label">Overdue</string>
+    <string name="all_categories">All categories</string>
+
+    <!-- Default categories -->
+    <string name="cat_study">Study</string>
+    <string name="cat_work">Work</string>
+    <string name="cat_health">Health</string>
+    <string name="cat_fitness">Fitness</string>
+    <string name="cat_personal">Personal</string>
+    <string name="cat_reading">Reading</string>
+    <string name="cat_business">Business</string>
+    <string name="cat_other">Other</string>
+
+    <!-- Calendar -->
+    <string name="view_month">Month</string>
+    <string name="view_week">Week</string>
+    <string name="view_day">Day</string>
+    <string name="view_year">Year</string>
+    <string name="no_tasks_day">No tasks</string>
+    <string name="completion_label">Completion</string>
+    <string name="week_label">Week %1$d</string>
+
+    <!-- Analytics -->
+    <string name="period_day">Day</string>
+    <string name="period_week">Week</string>
+    <string name="period_month">Month</string>
+    <string name="period_year">Year</string>
+    <string name="completion_rate">Completion rate</string>
+    <string name="completed_tasks">Completed tasks</string>
+    <string name="incomplete_tasks">Incomplete tasks</string>
+    <string name="time_spent">Time spent</string>
+    <string name="vs_yesterday">vs yesterday</string>
+    <string name="vs_last_week">vs last week</string>
+    <string name="vs_last_month">vs last month</string>
+    <string name="vs_last_year">vs last year</string>
+    <string name="best_day">Best day</string>
+    <string name="lowest_day">Lowest day</string>
+    <string name="best_month">Best month</string>
+    <string name="lowest_month">Lowest month</string>
+    <string name="weekly_avg">Weekly average</string>
+    <string name="yearly_avg">Yearly average</string>
+    <string name="completed_this_week">Completed this week</string>
+    <string name="weeks_comparison">Weeks comparison</string>
+    <string name="months_comparison">Months comparison</string>
+    <string name="total_completed">Total completed</string>
+    <string name="by_category">By category</string>
+    <string name="no_data">Not enough data yet</string>
+    <string name="improvement_better">%1$s%% better</string>
+    <string name="improvement_worse">%1$s%% lower</string>
+    <string name="same_as_before">Same as before</string>
+    <string name="activity_heatmap">Activity heatmap</string>
+    <string name="heatmap_day_detail">%1$s · %2$d%% · %3$d tasks</string>
+    <string name="percent_fmt">%1$d%%</string>
+
+    <!-- Daily review -->
+    <string name="daily_review">Daily Review</string>
+    <string name="review_history">History</string>
+    <string name="review_saved">Review saved. See you tomorrow!</string>
+    <string name="review_planned">Planned tasks</string>
+    <string name="review_incomplete">Incomplete</string>
+    <string name="review_postponed">Postponed</string>
+    <string name="planned_vs_actual">Planned vs actual time</string>
+    <string name="best_achievement">Best achievement of the day</string>
+    <string name="pick_best_hint">Choose your best win of the day</string>
+    <string name="what_improve">What could you improve tomorrow?</string>
+    <string name="what_improve_hint">One small improvement for tomorrow…</string>
+    <string name="reasons_title">What got in the way?</string>
+    <string name="reason_time">Not enough time</string>
+    <string name="reason_focus">Lack of focus</string>
+    <string name="reason_tired">Tiredness</string>
+    <string name="reason_procrastination">Procrastination</string>
+    <string name="reason_difficulty">The task was hard</string>
+    <string name="reason_emergency">Unexpected events</string>
+    <string name="reason_planning">Poor planning</string>
+    <string name="reason_other">Other</string>
+    <string name="reason_other_hint">Tell us more…</string>
+    <string name="daily_report_ready">Your daily report is ready!</string>
+    <string name="keep_improving">Keep improving. Tomorrow is another opportunity!</string>
+    <string name="notif_summary">Completed: %1$d · Incomplete: %2$d · Productivity: %3$d%%</string>
+    <string name="review_empty_history">No saved reviews yet. Finish your day to see reports here.</string>
+    <string name="planned_minutes_fmt">Planned %1$d min</string>
+    <string name="actual_minutes_fmt">Actual %1$d min</string>
+
+    <!-- Goals -->
+    <string name="goals_title">Goals</string>
+    <string name="add_goal">New goal</string>
+    <string name="goal_title_label">Goal title</string>
+    <string name="goal_type_label">Type</string>
+    <string name="goal_target">Target</string>
+    <string name="goal_unit_hint">Unit (books, pages, hours…)</string>
+    <string name="goal_deadline">Deadline</string>
+    <string name="no_deadline">No deadline</string>
+    <string name="goal_category">Linked category</string>
+    <string name="auto_track">Auto-count linked tasks</string>
+    <string name="goal_achieved">Goal achieved!</string>
+    <string name="days_left">%1$d days left</string>
+    <string name="goals_empty">No goals yet</string>
+    <string name="goals_empty_sub">Add a goal and watch your daily tasks feed it</string>
+    <string name="goal_active">Active</string>
+    <string name="goal_achieved_status">Achieved</string>
+    <string name="goal_paused">Paused</string>
+    <string name="delete_goal_confirm">Delete this goal?</string>
+    <string name="goal_deleted">Goal deleted</string>
+    <string name="increment">+1</string>
+    <string name="manual_update">Update progress</string>
+    <string name="manual_update_hint">Current progress value</string>
+    <string name="type_daily">Daily</string>
+    <string name="type_weekly">Weekly</string>
+    <string name="type_monthly">Monthly</string>
+    <string name="type_yearly">Yearly</string>
+    <string name="type_long_term">Long-term</string>
+    <string name="goal_progress_fmt">%1$s / %2$s</string>
+    <string name="congrats_goal">Congratulations! %1$s achieved</string>
+
+    <!-- Achievements -->
+    <string name="achievements_title">Achievements</string>
+    <string name="ach_locked">Locked</string>
+    <string name="unlocked_at">Unlocked %1$s</string>
+    <string name="ach_progress_fmt">%1$d / %2$d</string>
+    <string name="records_title">Personal records</string>
+    <string name="longest_streak_label">Longest streak</string>
+    <string name="best_day_rate_label">Best day</string>
+    <string name="ach_first_task">First Step</string>
+    <string name="ach_first_task_d">Complete your first task</string>
+    <string name="ach_tasks_10">Getting Started</string>
+    <string name="ach_tasks_10_d">Complete 10 tasks</string>
+    <string name="ach_tasks_100">Century</string>
+    <string name="ach_tasks_100_d">Complete 100 tasks</string>
+    <string name="ach_streak_7">One Week Streak</string>
+    <string name="ach_streak_7_d">Complete something 7 days in a row</string>
+    <string name="ach_streak_30">One Month Streak</string>
+    <string name="ach_streak_30_d">Complete something 30 days in a row</string>
+    <string name="ach_perfect_day">Perfect Day</string>
+    <string name="ach_perfect_day_d">Finish a day at 100% with 5+ tasks</string>
+    <string name="ach_weekly_champion">Weekly Champion</string>
+    <string name="ach_weekly_champion_d">Reach 90% in a week with 10+ tasks</string>
+    <string name="ach_monthly_master">Monthly Master</string>
+    <string name="ach_monthly_master_d">Reach 85% in a month with 25+ tasks</string>
+    <string name="new_achievement">Achievement unlocked!</string>
+
+    <!-- More -->
+    <string name="more_subtitle">Your personal growth system</string>
+    <string name="more_review">Daily Review</string>
+    <string name="more_goals">Goals</string>
+    <string name="more_achievements">Achievements</string>
+    <string name="more_settings">Settings</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="profile_section">Profile</string>
+    <string name="your_name">Your name</string>
+    <string name="name_hint">How should we greet you?</string>
+    <string name="appearance_section">Appearance</string>
+    <string name="theme_label">Theme</string>
+    <string name="theme_system">System</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_dark">Dark</string>
+    <string name="language_label">Language</string>
+    <string name="lang_system">System</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ar">العربية</string>
+    <string name="notifications_section">Notifications</string>
+    <string name="reminders_setting">Task reminders</string>
+    <string name="daily_report_setting">Daily report reminder</string>
+    <string name="achievements_setting">Achievement notifications</string>
+    <string name="report_time_label">Daily report time</string>
+    <string name="week_start_label">Week starts on</string>
+    <string name="week_start_sat">Saturday</string>
+    <string name="week_start_sun">Sunday</string>
+    <string name="week_start_mon">Monday</string>
+    <string name="calendar_label">Calendar system</string>
+    <string name="calendar_gregorian">Gregorian</string>
+    <string name="data_section">Data</string>
+    <string name="export_label">Export data (JSON)</string>
+    <string name="import_label">Import data</string>
+    <string name="backup_label">Backup now</string>
+    <string name="restore_label">Restore from backup</string>
+    <string name="import_confirm">Importing will replace all current data. Continue?</string>
+    <string name="export_done">Data exported</string>
+    <string name="import_done">Data restored</string>
+    <string name="import_failed">Could not read that file</string>
+    <string name="about_section">About</string>
+    <string name="version_label">Version</string>
+    <string name="privacy_note">NaPlanner works fully offline. Your data never leaves your device.</string>
+
+    <!-- Notifications -->
+    <string name="channel_tasks">Task reminders</string>
+    <string name="channel_daily">Daily report</string>
+    <string name="channel_achievements">Achievements</string>
+    <string name="notif_reminder_title">Coming up: %1$s</string>
+    <string name="notif_reminder_body">Starts at %1$s</string>
+    <string name="notif_due_title">Time to start: %1$s</string>
+    <string name="notif_due_body">It\'s time to begin this task</string>
+    <string name="notif_overdue_title">Overdue: %1$s</string>
+    <string name="notif_overdue_body">This task passed its time and needs your attention</string>
+    <string name="notif_daily_title">Your daily report is ready!</string>
+    <string name="notif_achievement_title">Achievement unlocked!</string>
+    <string name="notif_achievement_body">%1$s — keep going!</string>
+    <string name="notif_action_done">Mark done</string>
+
+    <!-- Quotes -->
+    <string-array name="motivational_quotes">
+        <item>Small daily improvements are the key to staggering long-term results.</item>
+        <item>Discipline is choosing between what you want now and what you want most.</item>
+        <item>You don\'t have to be great to start, but you have to start to be great.</item>
+        <item>The secret of your future is hidden in your daily routine.</item>
+        <item>Focus is saying no to a hundred good ideas.</item>
+        <item>Progress, not perfection.</item>
+        <item>One task at a time. One day at a time.</item>
+        <item>Your habits decide your future.</item>
+        <item>Win the morning, win the day.</item>
+        <item>Consistency beats intensity.</item>
+    </string-array>
+
+    <!-- Failure reasons (order matters: index is stored in DB) -->
+    <string-array name="failure_reasons">
+        <item>Not enough time</item>
+        <item>Lack of focus</item>
+        <item>Tiredness</item>
+        <item>Procrastination</item>
+        <item>The task was hard</item>
+        <item>Unexpected events</item>
+        <item>Poor planning</item>
+        <item>Other</item>
+    </string-array>
+</resources>

@@ -1,0 +1,360 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">NaPlanner</string>
+    <string name="tagline">خطّط يومك. أنجز مهامك. تابع تطوّرك.</string>
+
+    <!-- Common -->
+    <string name="ok">حسناً</string>
+    <string name="cancel">إلغاء</string>
+    <string name="save">حفظ</string>
+    <string name="delete">حذف</string>
+    <string name="edit">تعديل</string>
+    <string name="done">تم</string>
+    <string name="close">إغلاق</string>
+    <string name="clear_time">بدون وقت</string>
+    <string name="error_generic">حدث خطأ ما. حاول مرة أخرى.</string>
+    <string name="all_day">اليوم كامل</string>
+    <string name="today_word">اليوم</string>
+    <string name="view_all">عرض الكل</string>
+
+    <!-- Navigation -->
+    <string name="nav_home">الرئيسية</string>
+    <string name="nav_tasks">المهام</string>
+    <string name="nav_calendar">التقويم</string>
+    <string name="nav_analytics">الإحصائيات</string>
+    <string name="nav_more">المزيد</string>
+
+    <!-- Greeting -->
+    <string name="good_morning">صباح الخير</string>
+    <string name="good_afternoon">مساء الخير</string>
+    <string name="good_evening">مساء الخير</string>
+    <string name="good_night">طاب مساؤك</string>
+    <string name="greeting_name">مرحباً %1$s</string>
+    <string name="greeting_anonymous">مرحباً</string>
+
+    <!-- Dashboard -->
+    <string name="today_progress">تقدّم اليوم</string>
+    <string name="tasks_total">الإجمالي</string>
+    <string name="tasks_completed">مكتملة</string>
+    <string name="tasks_remaining">متبقية</string>
+    <string name="tasks_overdue">متأخرة</string>
+    <string name="today_tasks">مهام اليوم</string>
+    <string name="performance_summary">الأداء</string>
+    <string name="productivity_score">درجة الإنتاجية</string>
+    <string name="weekly_progress">تقدّم الأسبوع</string>
+    <string name="current_streak">سلسلة الإنجاز الحالية</string>
+    <string name="streak_days">%1$d يوم</string>
+    <string name="quote_of_day">مقولة اليوم</string>
+    <string name="of_tasks">%1$d من %2$d مهام</string>
+    <string name="no_tasks_today">لا مهام مخططة لليوم</string>
+    <string name="no_tasks_today_sub">أضف أول مهمة وابدأ ببناء سلسلة إنجازك</string>
+    <string name="all_done_msg">كل المهام المخططة أنجزت. عمل رائع!</string>
+    <string name="days_fmt">%1$d ي</string>
+    <string name="minutes_fmt">%1$d دقيقة</string>
+    <string name="hours_fmt">%1$d ساعة</string>
+    <string name="tasks_count_fmt">%1$d مهمة</string>
+
+    <!-- Task editor -->
+    <string name="add_task">إضافة مهمة</string>
+    <string name="edit_task">تعديل المهمة</string>
+    <string name="field_title">العنوان</string>
+    <string name="field_title_hint">ماذا تريد أن تنجز؟</string>
+    <string name="field_description">الوصف</string>
+    <string name="field_description_hint">تفاصيل إضافية (اختياري)</string>
+    <string name="schedule">الجدولة</string>
+    <string name="pick_date">التاريخ</string>
+    <string name="pick_start_time">وقت البداية</string>
+    <string name="pick_end_time">وقت النهاية</string>
+    <string name="duration_label">المدة المتوقعة</string>
+    <string name="reminder_label">التذكير</string>
+    <string name="reminder_none">بدون تذكير</string>
+    <string name="reminder_at_time">عند وقت المهمة</string>
+    <string name="reminder_before">قبل %1$d دقيقة</string>
+    <string name="priority_label">الأولوية</string>
+    <string name="prio_low">منخفضة</string>
+    <string name="prio_medium">متوسطة</string>
+    <string name="prio_high">عالية</string>
+    <string name="prio_urgent">عاجلة</string>
+    <string name="category_label">التصنيف</string>
+    <string name="add_category">تصنيف جديد</string>
+    <string name="category_name">اسم التصنيف</string>
+    <string name="choose_icon">الأيقونة</string>
+    <string name="choose_color">اللون</string>
+    <string name="repeat_label">التكرار</string>
+    <string name="repeat_none">مرة واحدة</string>
+    <string name="repeat_daily">يومي</string>
+    <string name="repeat_weekly">أسبوعي</string>
+    <string name="repeat_monthly">شهري</string>
+    <string name="repeat_yearly">سنوي</string>
+    <string name="repeat_custom">مخصص</string>
+    <string name="every_label">كل</string>
+    <string name="interval_days">أيام</string>
+    <string name="interval_weeks">أسابيع</string>
+    <string name="interval_months">أشهر</string>
+    <string name="weekly_on">التكرار في</string>
+    <string name="monthly_day_of_month">يوم من الشهر</string>
+    <string name="yearly_month">الشهر</string>
+    <string name="yearly_day">اليوم</string>
+    <string name="subtasks_label">المهام الفرعية</string>
+    <string name="add_subtask">إضافة مهمة فرعية</string>
+    <string name="subtask_hint">قسّم المهمة إلى خطوات…</string>
+    <string name="subtasks_progress">%1$d/%2$d</string>
+    <string name="notes_label">ملاحظات</string>
+    <string name="notes_hint">ملاحظات إضافية…</string>
+    <string name="task_saved">تم حفظ المهمة</string>
+    <string name="task_deleted">تم حذف المهمة</string>
+    <string name="delete_task_confirm">حذف هذه المهمة مع كل سجلها؟</string>
+    <string name="title_required">العنوان مطلوب</string>
+    <string name="more_options">خيارات إضافية</string>
+
+    <!-- Task list -->
+    <string name="mark_done">إنجاز</string>
+    <string name="undo_complete">تراجع عن الإنجاز</string>
+    <string name="complete_late_title">إكمال متأخر؟</string>
+    <string name="complete_late_msg">هذه المهمة تجاوزت وقتها المحدد. هل أنجزتها (ستُسجَّل كمنجزة بلا تأخير)؟</string>
+    <string name="postpone_label">تأجيل</string>
+    <string name="postpone_day">يوم واحد</string>
+    <string name="postpone_week">أسبوع واحد</string>
+    <string name="postpone_pick">اختيار تاريخ</string>
+    <string name="postponed_to">تم التأجيل إلى %1$s</string>
+    <string name="change_time">تغيير الوقت</string>
+    <string name="set_priority">الأولوية</string>
+    <string name="status_upcoming">قادمة</string>
+    <string name="status_in_progress">قيد التنفيذ</string>
+    <string name="status_completed">مكتملة</string>
+    <string name="status_missed">فائتة</string>
+    <string name="status_postponed">مؤجلة</string>
+    <string name="status_cancelled">ملغاة</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_today">اليوم</string>
+    <string name="filter_upcoming">القادمة</string>
+    <string name="filter_completed">المكتملة</string>
+    <string name="filter_overdue">المتأخرة</string>
+    <string name="empty_tasks">لا مهام هنا بعد</string>
+    <string name="empty_tasks_sub">اضغط الزر لإضافة أول مهمة</string>
+    <string name="overdue_label">متأخرة</string>
+    <string name="all_categories">كل التصنيفات</string>
+
+    <!-- Default categories -->
+    <string name="cat_study">دراسة</string>
+    <string name="cat_work">عمل</string>
+    <string name="cat_health">صحة</string>
+    <string name="cat_fitness">رياضة</string>
+    <string name="cat_personal">شخصي</string>
+    <string name="cat_reading">قراءة</string>
+    <string name="cat_business">أعمال</string>
+    <string name="cat_other">أخرى</string>
+
+    <!-- Calendar -->
+    <string name="view_month">شهر</string>
+    <string name="view_week">أسبوع</string>
+    <string name="view_day">يوم</string>
+    <string name="view_year">سنة</string>
+    <string name="no_tasks_day">لا مهام</string>
+    <string name="completion_label">الإنجاز</string>
+    <string name="week_label">الأسبوع %1$d</string>
+
+    <!-- Analytics -->
+    <string name="period_day">يوم</string>
+    <string name="period_week">أسبوع</string>
+    <string name="period_month">شهر</string>
+    <string name="period_year">سنة</string>
+    <string name="completion_rate">نسبة الإنجاز</string>
+    <string name="completed_tasks">المهام المكتملة</string>
+    <string name="incomplete_tasks">المهام غير المكتملة</string>
+    <string name="time_spent">الوقت المستغرق</string>
+    <string name="vs_yesterday">مقارنة بالأمس</string>
+    <string name="vs_last_week">مقارنة بالأسبوع الماضي</string>
+    <string name="vs_last_month">مقارنة بالشهر الماضي</string>
+    <string name="vs_last_year">مقارنة بالسنة الماضية</string>
+    <string name="best_day">أفضل يوم</string>
+    <string name="lowest_day">أقل يوم</string>
+    <string name="best_month">أفضل شهر</string>
+    <string name="lowest_month">أقل شهر</string>
+    <string name="weekly_avg">المتوسط الأسبوعي</string>
+    <string name="yearly_avg">المتوسط السنوي</string>
+    <string name="completed_this_week">المكتمل هذا الأسبوع</string>
+    <string name="weeks_comparison">مقارنة الأسابيع</string>
+    <string name="months_comparison">مقارنة الأشهر</string>
+    <string name="total_completed">إجمالي المنجز</string>
+    <string name="by_category">حسب التصنيف</string>
+    <string name="no_data">لا توجد بيانات كافية بعد</string>
+    <string name="improvement_better">أفضل بـ %1$s%%</string>
+    <string name="improvement_worse">أقل بـ %1$s%%</string>
+    <string name="same_as_before">مثل السابق</string>
+    <string name="activity_heatmap">خريطة النشاط</string>
+    <string name="heatmap_day_detail">%1$s · %2$d%% · %3$d مهام</string>
+    <string name="percent_fmt">%1$d%%</string>
+
+    <!-- Daily review -->
+    <string name="daily_review">المراجعة اليومية</string>
+    <string name="review_history">السجل</string>
+    <string name="review_saved">تم حفظ المراجعة. نراك غداً!</string>
+    <string name="review_planned">المهام المخططة</string>
+    <string name="review_incomplete">غير مكتملة</string>
+    <string name="review_postponed">مؤجلة</string>
+    <string name="planned_vs_actual">الوقت المخطط مقابل الفعلي</string>
+    <string name="best_achievement">أفضل إنجاز اليوم</string>
+    <string name="pick_best_hint">اختر أفضل ما حققته اليوم</string>
+    <string name="what_improve">ما الذي يمكنك تحسينه غداً؟</string>
+    <string name="what_improve_hint">تحسين صغير واحد للغد…</string>
+    <string name="reasons_title">ما الذي أعاقك؟</string>
+    <string name="reason_time">ضيق الوقت</string>
+    <string name="reason_focus">عدم التركيز</string>
+    <string name="reason_tired">التعب</string>
+    <string name="reason_procrastination">التسويف</string>
+    <string name="reason_difficulty">صعوبة المهمة</string>
+    <string name="reason_emergency">ظروف طارئة</string>
+    <string name="reason_planning">سوء التخطيط</string>
+    <string name="reason_other">سبب آخر</string>
+    <string name="reason_other_hint">احكِ لنا أكثر…</string>
+    <string name="daily_report_ready">تقريرك اليومي جاهز!</string>
+    <string name="keep_improving">استمر في التحسّن. الغد فرصة جديدة!</string>
+    <string name="notif_summary">مكتملة: %1$d · غير مكتملة: %2$d · الإنتاجية: %3$d%%</string>
+    <string name="review_empty_history">لا مراجعات محفوظة بعد. أنهِ يومك لتظهر التقارير هنا.</string>
+    <string name="planned_minutes_fmt">المخطط %1$d دقيقة</string>
+    <string name="actual_minutes_fmt">الفعلي %1$d دقيقة</string>
+
+    <!-- Goals -->
+    <string name="goals_title">الأهداف</string>
+    <string name="add_goal">هدف جديد</string>
+    <string name="goal_title_label">عنوان الهدف</string>
+    <string name="goal_type_label">النوع</string>
+    <string name="goal_target">القيمة المستهدفة</string>
+    <string name="goal_unit_hint">الوحدة (كتب، صفحات، ساعات…)</string>
+    <string name="goal_deadline">الموعد النهائي</string>
+    <string name="no_deadline">بدون موعد</string>
+    <string name="goal_category">التصنيف المرتبط</string>
+    <string name="auto_track">عدّ تلقائي من المهام المرتبطة</string>
+    <string name="goal_achieved">تم تحقيق الهدف!</string>
+    <string name="days_left">بقي %1$d يوم</string>
+    <string name="goals_empty">لا أهداف بعد</string>
+    <string name="goals_empty_sub">أضف هدفاً وشاهد مهامك اليومية تغذّيه</string>
+    <string name="goal_active">نشط</string>
+    <string name="goal_achieved_status">محقق</string>
+    <string name="goal_paused">متوقف</string>
+    <string name="delete_goal_confirm">حذف هذا الهدف؟</string>
+    <string name="goal_deleted">تم حذف الهدف</string>
+    <string name="increment">+1</string>
+    <string name="manual_update">تحديث التقدم</string>
+    <string name="manual_update_hint">قيمة التقدم الحالية</string>
+    <string name="type_daily">يومي</string>
+    <string name="type_weekly">أسبوعي</string>
+    <string name="type_monthly">شهري</string>
+    <string name="type_yearly">سنوي</string>
+    <string name="type_long_term">طويل المدى</string>
+    <string name="goal_progress_fmt">%1$s / %2$s</string>
+    <string name="congrats_goal">مبروك! تحقق الهدف %1$s</string>
+
+    <!-- Achievements -->
+    <string name="achievements_title">الإنجازات</string>
+    <string name="ach_locked">مغلق</string>
+    <string name="unlocked_at">تم الفتح %1$s</string>
+    <string name="ach_progress_fmt">%1$d / %2$d</string>
+    <string name="records_title">أرقامك القياسية</string>
+    <string name="longest_streak_label">أطول سلسلة</string>
+    <string name="best_day_rate_label">أفضل يوم</string>
+    <string name="ach_first_task">الخطوة الأولى</string>
+    <string name="ach_first_task_d">أنجز أول مهمة لك</string>
+    <string name="ach_tasks_10">البداية</string>
+    <string name="ach_tasks_10_d">أنجز 10 مهام</string>
+    <string name="ach_tasks_100">المئة</string>
+    <string name="ach_tasks_100_d">أنجز 100 مهمة</string>
+    <string name="ach_streak_7">سلسلة أسبوع</string>
+    <string name="ach_streak_7_d">أنجز شيئاً ما 7 أيام متتالية</string>
+    <string name="ach_streak_30">سلسلة شهر</string>
+    <string name="ach_streak_30_d">أنجز شيئاً ما 30 يوماً متتالياً</string>
+    <string name="ach_perfect_day">يوم مثالي</string>
+    <string name="ach_perfect_day_d">أنهِ يوماً بنسبة 100% مع 5 مهام أو أكثر</string>
+    <string name="ach_weekly_champion">بطل الأسبوع</string>
+    <string name="ach_weekly_champion_d">حقق 90% في أسبوع مع 10 مهام أو أكثر</string>
+    <string name="ach_monthly_master">سيد الشهر</string>
+    <string name="ach_monthly_master_d">حقق 85% في شهر مع 25 مهمة أو أكثر</string>
+    <string name="new_achievement">إنجاز جديد!</string>
+
+    <!-- More -->
+    <string name="more_subtitle">نظامك الشخصي للتطوير</string>
+    <string name="more_review">المراجعة اليومية</string>
+    <string name="more_goals">الأهداف</string>
+    <string name="more_achievements">الإنجازات</string>
+    <string name="more_settings">الإعدادات</string>
+
+    <!-- Settings -->
+    <string name="settings_title">الإعدادات</string>
+    <string name="profile_section">الملف الشخصي</string>
+    <string name="your_name">اسمك</string>
+    <string name="name_hint">كيف نحيّيك؟</string>
+    <string name="appearance_section">المظهر</string>
+    <string name="theme_label">السمة</string>
+    <string name="theme_system">النظام</string>
+    <string name="theme_light">فاتح</string>
+    <string name="theme_dark">داكن</string>
+    <string name="language_label">اللغة</string>
+    <string name="lang_system">النظام</string>
+    <string name="lang_en">English</string>
+    <string name="lang_ar">العربية</string>
+    <string name="notifications_section">الإشعارات</string>
+    <string name="reminders_setting">تذكيرات المهام</string>
+    <string name="daily_report_setting">تذكير التقرير اليومي</string>
+    <string name="achievements_setting">إشعارات الإنجازات</string>
+    <string name="report_time_label">وقت التقرير اليومي</string>
+    <string name="week_start_label">بداية الأسبوع</string>
+    <string name="week_start_sat">السبت</string>
+    <string name="week_start_sun">الأحد</string>
+    <string name="week_start_mon">الاثنين</string>
+    <string name="calendar_label">نظام التقويم</string>
+    <string name="calendar_gregorian">ميلادي</string>
+    <string name="data_section">البيانات</string>
+    <string name="export_label">تصدير البيانات (JSON)</string>
+    <string name="import_label">استيراد البيانات</string>
+    <string name="backup_label">نسخة احتياطية الآن</string>
+    <string name="restore_label">استعادة من نسخة</string>
+    <string name="import_confirm">الاستيراد سيستبدل جميع البيانات الحالية. هل تريد المتابعة؟</string>
+    <string name="export_done">تم تصدير البيانات</string>
+    <string name="import_done">تمت استعادة البيانات</string>
+    <string name="import_failed">تعذّر قراءة الملف</string>
+    <string name="about_section">حول التطبيق</string>
+    <string name="version_label">الإصدار</string>
+    <string name="privacy_note">يعمل NaPlanner دون اتصال بالكامل. بياناتك لا تغادر جهازك أبداً.</string>
+
+    <!-- Notifications -->
+    <string name="channel_tasks">تذكيرات المهام</string>
+    <string name="channel_daily">التقرير اليومي</string>
+    <string name="channel_achievements">الإنجازات</string>
+    <string name="notif_reminder_title">قريباً: %1$s</string>
+    <string name="notif_reminder_body">تبدأ الساعة %1$s</string>
+    <string name="notif_due_title">حان وقت: %1$s</string>
+    <string name="notif_due_body">حان وقت البدء بهذه المهمة</string>
+    <string name="notif_overdue_title">متأخرة: %1$s</string>
+    <string name="notif_overdue_body">تجاوزت هذه المهمة وقتها وتحتاج انتباهك</string>
+    <string name="notif_daily_title">تقريرك اليومي جاهز!</string>
+    <string name="notif_achievement_title">إنجاز جديد!</string>
+    <string name="notif_achievement_body">%1$s — واصل التقدم!</string>
+    <string name="notif_action_done">إنجاز</string>
+
+    <!-- Quotes -->
+    <string-array name="motivational_quotes">
+        <item>التحسينات اليومية الصغيرة هي مفتاح النتائج المذهلة على المدى الطويل.</item>
+        <item>الانضباط هو الاختيار بين ما تريده الآن وما تريده أكثر.</item>
+        <item>لا يجب أن تكون عظيماً لتبدأ، لكن يجب أن تبدأ لتكون عظيماً.</item>
+        <item>سرّ مستقبلك مخبّأ في روتينك اليومي.</item>
+        <item>التركيز هو قول لا لمئة فكرة جيدة.</item>
+        <item>التقدّم، لا الكمال.</item>
+        <item>مهمة واحدة في كل مرة. يوم واحد في كل مرة.</item>
+        <item>عاداتك تحدد مستقبلك.</item>
+        <item>اربح صباحك، تربح يومك.</item>
+        <item>الاستمرارية تغلب الحماس المؤقت.</item>
+    </string-array>
+
+    <!-- Failure reasons (order matters: index is stored in DB) -->
+    <string-array name="failure_reasons">
+        <item>ضيق الوقت</item>
+        <item>عدم التركيز</item>
+        <item>التعب</item>
+        <item>التسويف</item>
+        <item>صعوبة المهمة</item>
+        <item>ظروف طارئة</item>
+        <item>سوء التخطيط</item>
+        <item>سبب آخر</item>
+    </string-array>
+</resources>

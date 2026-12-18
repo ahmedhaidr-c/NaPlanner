@@ -1,0 +1,654 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
+package com.naplanner.app.presentation.screens.tasks
+
+import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AccessTime
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewModelScope
+import com.naplanner.app.R
+import com.naplanner.app.data.local.entity.SubtaskCountRow
+import com.naplanner.app.data.repository.AchievementService
+import com.naplanner.app.data.repository.MetaRepository
+import com.naplanner.app.data.repository.TasksRepository
+import com.naplanner.app.di.AppContainer
+import com.naplanner.app.domain.model.Category
+import com.naplanner.app.domain.model.Occurrence
+import com.naplanner.app.domain.model.OccurrenceStatus
+import com.naplanner.app.domain.model.Priority
+import com.naplanner.app.domain.model.Task
+import com.naplanner.app.domain.util.DateUtils
+import com.naplanner.app.domain.util.ProductivityCalculator
+import com.naplanner.app.presentation.components.ConfirmDialog
+import com.naplanner.app.presentation.components.DatePickerField
+import com.naplanner.app.presentation.components.EmptyState
+import com.naplanner.app.presentation.components.TimePickerField
+import com.naplanner.app.presentation.components.categoryDisplayName
+import com.naplanner.app.presentation.components.hexColor
+import com.naplanner.app.presentation.components.minutesLabel
+import com.naplanner.app.presentation.components.priorityColor
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class TasksViewModel(
+    private val tasksRepo: TasksRepository,
+    private val metaRepo: MetaRepository,
+    private val achievements: AchievementService
+) : ViewModel() {
+
+    enum class Filter { TODAY, UPCOMING, COMPLETED, OVERDUE, ALL }
+
+    data class TaskRow(
+        val task: Task,
+        val occurrence: Occurrence,
+        val category: Category?,
+        val subtaskDone: Int,
+        val subtaskTotal: Int
+    )
+
+    data class UiState(
+        val rows: List<TaskRow> = emptyList(),
+        val today: Long = 0L
+    )
+
+    private val filter = MutableStateFlow(Filter.TODAY)
+    private val categoryFilter = MutableStateFlow<Long?>(null)
+
+    val categories = metaRepo.observeCategories()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    val uiState = combine(filter, categoryFilter, tasksRepo.observeTasks()) { f, cat, tasks ->
+        Triple(f, cat, tasks)
+    }.flatMapLatest { (f, cat, tasks) ->
+        val today = DateUtils.todayEpochDay()
+        val nowMin = DateUtils.nowMinutes()
+        val window: Pair<Long, Long> = when (f) {
+            Filter.TODAY -> today to today
+            Filter.UPCOMING -> today to today + 90
+            Filter.COMPLETED -> today - 365 to today + 365
+            Filter.OVERDUE -> today - 365 to today
+            Filter.ALL -> today - 365 to today + 365
+        }
+        combine(
+            tasksRepo.observeOccurrences(window.first, window.second),
+            tasksRepo.observeSubtaskCounts()
+        ) { occs, subCounts ->
+            val countMap: Map<Long, SubtaskCountRow> = subCounts.associateBy { it.taskId }
+            val rows = occs.mapNotNull { occ ->
+                val task = tasks.firstOrNull { it.id == occ.taskId } ?: return@mapNotNull null
+                if (cat != null && task.categoryId != cat) return@mapNotNull null
+                val keep = when (f) {
+                    Filter.TODAY -> occ.epochDay == today
+                    Filter.UPCOMING -> occ.epochDay > today && occ.status == OccurrenceStatus.PENDING
+                    Filter.COMPLETED -> occ.status == OccurrenceStatus.COMPLETED
+                    Filter.OVERDUE -> ProductivityCalculator.isOverdue(occ, today, nowMin)
+                    Filter.ALL -> true
+                }
+                if (!keep) return@mapNotNull null
+                val sc = countMap[occ.taskId]
+                TaskRow(
+                    task = task,
+                    occurrence = occ,
+                    category = null,
+                    subtaskDone = sc?.done ?: 0,
+                    subtaskTotal = sc?.total ?: 0
+                )
+            }
+            UiState(rows = rows, today = today)
+        }
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
+
+    fun setFilter(f: Filter) {
+        filter.value = f
+    }
+
+    fun setCategoryFilter(id: Long?) {
+        categoryFilter.value = id
+    }
+
+    fun completeOccurrence(id: Long, late: Boolean) {
+        viewModelScope.launch {
+            if (tasksRepo.completeOccurrence(id, late)) {
+                achievements.evaluate()
+            }
+        }
+    }
+
+    fun uncompleteOccurrence(id: Long) {
+        viewModelScope.launch { tasksRepo.uncompleteOccurrence(id) }
+    }
+
+    fun postpone(id: Long, newDay: Long) {
+        viewModelScope.launch { tasksRepo.postponeOccurrence(id, newDay, null, null) }
+    }
+
+    fun changeTime(id: Long, start: Int?, end: Int?) {
+        viewModelScope.launch { tasksRepo.updateOccurrenceTime(id, start, end) }
+    }
+
+    fun setPriority(taskId: Long, priority: Priority) {
+        viewModelScope.launch { tasksRepo.setPriority(taskId, priority) }
+    }
+
+    fun deleteTask(taskId: Long) {
+        viewModelScope.launch { tasksRepo.deleteTask(taskId) }
+    }
+}
+
+@Composable
+fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
+    val vm: TasksViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer {
+                TasksViewModel(container.tasksRepository, container.metaRepository, container.achievementService)
+            }
+        }
+    )
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val categories by vm.categories.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val haptic = LocalHapticFeedback.current
+
+    var filter by remember { mutableStateOf(TasksViewModel.Filter.TODAY) }
+    var categoryMenu by remember { mutableStateOf(false) }
+    var selectedCategory by remember { mutableStateOf<Long?>(null) }
+
+    var lateConfirmOcc by remember { mutableStateOf<Occurrence?>(null) }
+    var postponeOcc by remember { mutableStateOf<Occurrence?>(null) }
+    var postponeDay by remember { mutableStateOf(DateUtils.todayEpochDay() + 1) }
+    var timeOcc by remember { mutableStateOf<Occurrence?>(null) }
+    var timeStart by remember { mutableStateOf<Int?>(null) }
+    var timeEnd by remember { mutableStateOf<Int?>(null) }
+    var deleteTask by remember { mutableStateOf<Task?>(null) }
+    var priorityTask by remember { mutableStateOf<Task?>(null) }
+
+    Scaffold(
+        topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_tasks)) }) },
+        floatingActionButton = {
+            ExtendedFloatingActionButton(
+                onClick = { onOpenEditor(-1L) },
+                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                text = { Text(stringResource(R.string.add_task)) }
+            )
+        }
+    ) { padding ->
+        Column(
+            modifier = Modifier.padding(padding).fillMaxSize()
+        ) {
+            LazyRow(
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                items(TasksViewModel.Filter.values()) { f ->
+                    FilterChip(
+                        selected = filter == f,
+                        onClick = {
+                            filter = f
+                            vm.setFilter(f)
+                        },
+                        label = { Text(filterLabel(f)) }
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 12.dp)
+            ) {
+                Box {
+                    FilterChip(
+                        selected = selectedCategory != null,
+                        onClick = { categoryMenu = !categoryMenu },
+                        label = {
+                            val name = selectedCategory?.let { id ->
+                                categories.firstOrNull { it.id == id }?.let { categoryDisplayName(it) }
+                            }
+                            Text(name ?: stringResource(R.string.all_categories))
+                        }
+                    )
+                    DropdownMenu(expanded = categoryMenu, onDismissRequest = { categoryMenu = false }) {
+                        DropdownMenuItem(
+                            text = { Text(stringResource(R.string.all_categories)) },
+                            onClick = {
+                                selectedCategory = null
+                                vm.setCategoryFilter(null)
+                                categoryMenu = false
+                            }
+                        )
+                        categories.forEach { cat ->
+                            DropdownMenuItem(
+                                text = { Text(categoryDisplayName(cat)) },
+                                leadingIcon = {
+                                    Box(Modifier.size(10.dp).background(hexColor(cat.colorHex), CircleShape))
+                                },
+                                onClick = {
+                                    selectedCategory = cat.id
+                                    vm.setCategoryFilter(cat.id)
+                                    categoryMenu = false
+                                }
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.rows.isEmpty()) {
+                EmptyState(
+                    icon = Icons.Rounded.CheckCircle,
+                    title = stringResource(R.string.empty_tasks),
+                    subtitle = stringResource(R.string.empty_tasks_sub)
+                )
+            } else {
+                LazyColumn(
+                    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxSize()
+                ) {
+                    val grouped = state.rows.groupBy { it.occurrence.epochDay }
+                    grouped.forEach { (day, rows) ->
+                        item(key = "header_$day") {
+                            Text(
+                                text = if (day == state.today) stringResource(R.string.today_word)
+                                else DateUtils.formatMediumDate(day, Locale.getDefault()),
+                                style = MaterialTheme.typography.titleSmall,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(top = 8.dp, bottom = 2.dp)
+                            )
+                        }
+                        items(rows, key = { it.occurrence.id }) { row ->
+                            TaskRowItem(
+                                row = row,
+                                onComplete = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    val occ = row.occurrence
+                                    if (ProductivityCalculator.isOverdue(occ, state.today, DateUtils.nowMinutes())) {
+                                        lateConfirmOcc = occ
+                                    } else {
+                                        vm.completeOccurrence(occ.id, late = false)
+                                    }
+                                },
+                                onUncomplete = { vm.uncompleteOccurrence(row.occurrence.id) },
+                                onEdit = { onOpenEditor(row.task.id) },
+                                onPostpone = { postponeOcc = row.occurrence },
+                                onChangeTime = {
+                                    timeOcc = row.occurrence
+                                    timeStart = row.occurrence.startMinutes
+                                    timeEnd = row.occurrence.endMinutes
+                                },
+                                onPriority = { priorityTask = row.task },
+                                onDelete = { deleteTask = row.task }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ---- Dialogs ----
+    lateConfirmOcc?.let { occ ->
+        ConfirmDialog(
+            title = stringResource(R.string.complete_late_title),
+            message = stringResource(R.string.complete_late_msg),
+            confirmLabel = stringResource(R.string.done),
+            onConfirm = {
+                vm.completeOccurrence(occ.id, late = true)
+                lateConfirmOcc = null
+            },
+            onDismiss = { lateConfirmOcc = null }
+        )
+    }
+
+    postponeOcc?.let { occ ->
+        AlertDialog(
+            onDismissRequest = { postponeOcc = null },
+            title = { Text(stringResource(R.string.postpone_label)) },
+            text = {
+                Column {
+                    TextButton(onClick = {
+                        vm.postpone(occ.id, DateUtils.todayEpochDay() + 1)
+                        postponeOcc = null
+                    }) { Text(stringResource(R.string.postpone_day)) }
+                    TextButton(onClick = {
+                        vm.postpone(occ.id, DateUtils.todayEpochDay() + 7)
+                        postponeOcc = null
+                    }) { Text(stringResource(R.string.postpone_week)) }
+                    Spacer(Modifier.height(8.dp))
+                    DatePickerField(
+                        label = stringResource(R.string.postpone_pick),
+                        epochDay = postponeDay,
+                        onChange = { postponeDay = it }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.postpone(occ.id, postponeDay)
+                    postponeOcc = null
+                    Toast.makeText(
+                        context,
+                        context.getString(R.string.postponed_to, DateUtils.formatShortDate(postponeDay, Locale.getDefault())),
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
+    timeOcc?.let { occ ->
+        AlertDialog(
+            onDismissRequest = { timeOcc = null },
+            title = { Text(stringResource(R.string.change_time)) },
+            text = {
+                Column {
+                    TimePickerField(
+                        label = stringResource(R.string.pick_start_time),
+                        minutes = timeStart,
+                        onChange = { timeStart = it }
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TimePickerField(
+                        label = stringResource(R.string.pick_end_time),
+                        minutes = timeEnd,
+                        onChange = { timeEnd = it }
+                    )
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    vm.changeTime(occ.id, timeStart, timeEnd)
+                    timeOcc = null
+                }) { Text(stringResource(R.string.ok)) }
+            }
+        )
+    }
+
+    priorityTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { priorityTask = null },
+            title = { Text(stringResource(R.string.set_priority)) },
+            text = {
+                Column {
+                    listOf(Priority.LOW, Priority.MEDIUM, Priority.HIGH, Priority.URGENT).forEach { p ->
+                        FilterChip(
+                            selected = task.priority == p,
+                            onClick = {
+                                vm.setPriority(task.id, p)
+                                priorityTask = null
+                            },
+                            label = { Text(priorityLabel(p)) },
+                            leadingIcon = {
+                                Box(Modifier.size(10.dp).background(priorityColor(p), CircleShape))
+                            }
+                        )
+                        Spacer(Modifier.height(4.dp))
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = { priorityTask = null }) { Text(stringResource(R.string.close)) }
+            }
+        )
+    }
+
+    deleteTask?.let { task ->
+        ConfirmDialog(
+            title = stringResource(R.string.delete),
+            message = stringResource(R.string.delete_task_confirm),
+            confirmLabel = stringResource(R.string.delete),
+            onConfirm = {
+                vm.deleteTask(task.id)
+                deleteTask = null
+                Toast.makeText(context, R.string.task_deleted, Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { deleteTask = null }
+        )
+    }
+}
+
+@Composable
+private fun filterLabel(f: TasksViewModel.Filter): String = stringResource(
+    when (f) {
+        TasksViewModel.Filter.TODAY -> R.string.filter_today
+        TasksViewModel.Filter.UPCOMING -> R.string.filter_upcoming
+        TasksViewModel.Filter.COMPLETED -> R.string.filter_completed
+        TasksViewModel.Filter.OVERDUE -> R.string.filter_overdue
+        TasksViewModel.Filter.ALL -> R.string.filter_all
+    }
+)
+
+@Composable
+private fun priorityLabel(p: Priority): String = stringResource(
+    when (p) {
+        Priority.LOW -> R.string.prio_low
+        Priority.MEDIUM -> R.string.prio_medium
+        Priority.HIGH -> R.string.prio_high
+        Priority.URGENT -> R.string.prio_urgent
+    }
+)
+
+@Composable
+private fun statusLabel(s: OccurrenceStatus): String = stringResource(
+    when (s) {
+        OccurrenceStatus.PENDING -> R.string.status_upcoming
+        OccurrenceStatus.COMPLETED -> R.string.status_completed
+        OccurrenceStatus.MISSED -> R.string.status_missed
+        OccurrenceStatus.POSTPONED -> R.string.status_postponed
+        OccurrenceStatus.CANCELLED -> R.string.status_cancelled
+    }
+)
+
+@Composable
+private fun TaskRowItem(
+    row: TasksViewModel.TaskRow,
+    onComplete: () -> Unit,
+    onUncomplete: () -> Unit,
+    onEdit: () -> Unit,
+    onPostpone: () -> Unit,
+    onChangeTime: () -> Unit,
+    onPriority: () -> Unit,
+    onDelete: () -> Unit
+) {
+    val done = row.occurrence.status == OccurrenceStatus.COMPLETED
+    var menu by remember { mutableStateOf(false) }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surface,
+        tonalElevation = 1.dp,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+    ) {
+        Row(
+            modifier = Modifier.padding(10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(32.dp)
+                    .border(
+                        width = 2.dp,
+                        color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+                        shape = CircleShape
+                    )
+                    .let { m ->
+                        if (done) m.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape) else m
+                    }
+                    .clickable { if (done) onUncomplete() else onComplete() },
+                contentAlignment = Alignment.Center
+            ) {
+                if (done) {
+                    Icon(
+                        Icons.Rounded.Check,
+                        contentDescription = stringResource(R.string.mark_done),
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+            }
+            Spacer(Modifier.width(8.dp))
+            Box(
+                Modifier
+                    .width(4.dp)
+                    .height(46.dp)
+                    .background(hexColor(row.task.colorHex), RoundedCornerShape(2.dp))
+            )
+            Spacer(Modifier.width(10.dp))
+            Column(Modifier.weight(1f)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        row.task.title,
+                        style = MaterialTheme.typography.titleSmall,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        textDecoration = if (done) TextDecoration.LineThrough else null,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Box(Modifier.size(10.dp).background(priorityColor(row.task.priority), CircleShape))
+                }
+                Spacer(Modifier.height(2.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    val start = row.occurrence.startMinutes
+                    val end = row.occurrence.endMinutes
+                    if (start != null) {
+                        Icon(
+                            Icons.Rounded.AccessTime,
+                            contentDescription = null,
+                            modifier = Modifier.size(14.dp),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(3.dp))
+                        Text(
+                            if (end != null) "${minutesLabel(start)} – ${minutesLabel(end)}" else minutesLabel(start),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (row.occurrence.status != OccurrenceStatus.PENDING &&
+                        row.occurrence.status != OccurrenceStatus.COMPLETED
+                    ) {
+                        Text(
+                            statusLabel(row.occurrence.status),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = when (row.occurrence.status) {
+                                OccurrenceStatus.MISSED -> MaterialTheme.colorScheme.error
+                                OccurrenceStatus.POSTPONED -> MaterialTheme.colorScheme.tertiary
+                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        Spacer(Modifier.width(8.dp))
+                    }
+                    if (row.subtaskTotal > 0) {
+                        Text(
+                            stringResource(R.string.subtasks_progress, row.subtaskDone, row.subtaskTotal),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Box {
+                IconButton(onClick = { menu = true }) {
+                    Icon(Icons.Rounded.MoreVert, contentDescription = stringResource(R.string.more_options))
+                }
+                DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.edit)) },
+                        leadingIcon = { Icon(Icons.Rounded.Edit, contentDescription = null) },
+                        onClick = { menu = false; onEdit() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.postpone_label)) },
+                        leadingIcon = { Icon(Icons.Rounded.CalendarMonth, contentDescription = null) },
+                        onClick = { menu = false; onPostpone() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.change_time)) },
+                        leadingIcon = { Icon(Icons.Rounded.Schedule, contentDescription = null) },
+                        onClick = { menu = false; onChangeTime() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.set_priority)) },
+                        leadingIcon = { Icon(Icons.Rounded.Flag, contentDescription = null) },
+                        onClick = { menu = false; onPriority() }
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error) },
+                        leadingIcon = {
+                            Icon(Icons.Rounded.Delete, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+                        },
+                        onClick = { menu = false; onDelete() }
+                    )
+                }
+            }
+        }
+    }
+}
