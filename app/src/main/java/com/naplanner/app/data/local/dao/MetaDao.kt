@@ -132,6 +132,18 @@ interface MetaDao {
     @Query("SELECT * FROM productivity_history")
     suspend fun exportHistoryAll(): List<HistoryEntity>
 
+    @Query("SELECT * FROM daily_reviews WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay")
+    suspend fun exportReviewsBetween(from: Long, to: Long): List<DailyReviewEntity>
+
+    @Query("SELECT * FROM review_items WHERE reviewEpochDay BETWEEN :from AND :to")
+    suspend fun exportReviewItemsBetween(from: Long, to: Long): List<ReviewItemEntity>
+
+    @Query("SELECT * FROM goals WHERE createdAtEpochDay BETWEEN :from AND :to")
+    suspend fun exportGoalsBetween(from: Long, to: Long): List<GoalEntity>
+
+    @Query("SELECT * FROM productivity_history WHERE epochDay BETWEEN :from AND :to ORDER BY epochDay")
+    suspend fun exportHistoryBetween(from: Long, to: Long): List<HistoryEntity>
+
     @Query("DELETE FROM productivity_history")
     suspend fun clearHistory()
 }

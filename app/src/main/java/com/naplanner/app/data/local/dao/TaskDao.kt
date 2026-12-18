@@ -141,4 +141,15 @@ interface TaskDao {
 
     @Query("DELETE FROM subtasks")
     suspend fun clearSubtasks()
+
+    // ---------- Date-range exports ----------
+    @Query(
+        "SELECT o.* FROM occurrences o WHERE o.epochDay BETWEEN :from AND :to ORDER BY o.epochDay, o.startMinutes"
+    )
+    suspend fun exportOccurrencesBetween(from: Long, to: Long): List<OccurrenceEntity>
+
+    @Query(
+        "SELECT * FROM tasks WHERE anchorEpochDay BETWEEN :from AND :to OR isRecurring = 1 ORDER BY createdAt"
+    )
+    suspend fun exportTasksBetween(from: Long, to: Long): List<TaskEntity>
 }

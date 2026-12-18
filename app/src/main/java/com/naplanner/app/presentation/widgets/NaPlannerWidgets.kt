@@ -1,0 +1,420 @@
+package com.naplanner.app.presentation.widgets
+
+import android.content.Context
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.glance.GlanceId
+import androidx.glance.GlanceModifier
+import androidx.glance.GlanceTheme
+import androidx.glance.action.actionStartActivity
+import androidx.glance.action.clickable
+import androidx.glance.appwidget.CircularProgressIndicator
+import androidx.glance.appwidget.GlanceAppWidget
+import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.cornerRadius
+import androidx.glance.appwidget.provideContent
+import androidx.glance.background
+import androidx.glance.layout.Alignment
+import androidx.glance.layout.Box
+import androidx.glance.layout.Column
+import androidx.glance.layout.Row
+import androidx.glance.layout.Spacer
+import androidx.glance.layout.fillMaxSize
+import androidx.glance.layout.fillMaxWidth
+import androidx.glance.layout.height
+import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
+import androidx.glance.text.FontWeight
+import androidx.glance.text.Text
+import androidx.glance.text.TextStyle
+import androidx.glance.unit.ColorProvider
+import com.naplanner.app.MainActivity
+import com.naplanner.app.NaPlannerApp
+import com.naplanner.app.R
+import com.naplanner.app.domain.model.FocusStatus
+import com.naplanner.app.domain.model.OccurrenceStatus
+import com.naplanner.app.domain.util.DateUtils
+import com.naplanner.app.domain.util.FocusEngine
+import kotlinx.coroutines.runBlocking
+import java.util.Locale
+
+/**
+ * Home-screen widgets (Glance). All four read live state from Room through
+ * the app container — no snapshots, no fake data. They refresh via
+ * WidgetUpdater (on every data change) plus a periodic worker.
+ */
+
+// ============================================================
+// State loading (runs on the widget provider process)
+// ============================================================
+
+internal data class WidgetTaskRow(
+    val occurrenceId: Long,
+    val title: String,
+    val startMinutes: Int?,
+    val done: Boolean
+)
+
+internal data class WidgetDayState(
+    val completed: Int,
+    val due: Int,
+    val rate: Float,
+    val rows: List<WidgetTaskRow>
+)
+
+internal object WidgetStateLoader {
+
+    fun loadDay(context: Context): WidgetDayState {
+        val app = context.applicationContext as? NaPlannerApp
+            ?: return WidgetDayState(0, 0, 0f, emptyList())
+        return runBlocking {
+            val today = DateUtils.todayEpochDay()
+            val dao = app.container.taskDao
+            val occs = dao.occurrencesBetween(today, today)
+                .filter { it.status != OccurrenceStatus.CANCELLED && it.status != OccurrenceStatus.POSTPONED }
+            val completed = occs.count { it.status == OccurrenceStatus.COMPLETED }
+            val tasks = dao.exportTasksAll().associateBy { it.id }
+            val rows = occs
+                .sortedBy { it.startMinutes ?: 24 * 60 }
+                .take(6)
+                .map { o ->
+                    WidgetTaskRow(
+                        occurrenceId = o.id,
+                        title = tasks[o.taskId]?.title ?: "",
+                        startMinutes = o.startMinutes,
+                        done = o.status == OccurrenceStatus.COMPLETED
+                    )
+                }
+            WidgetDayState(
+                completed = completed,
+                due = occs.size,
+                rate = if (occs.isEmpty()) 0f else completed.toFloat() / occs.size,
+                rows = rows
+            )
+        }
+    }
+
+    fun loadWeek(context: Context): Pair<Float, List<Pair<Long, Float>>> {
+        val app = context.applicationContext as? NaPlannerApp ?: return 0f to emptyList()
+        return runBlocking {
+            val today = DateUtils.todayEpochDay()
+            val from = today - 6
+            val dao = app.container.taskDao
+            val occs = dao.occurrencesBetween(from, today)
+            val series = (from..today).map { day ->
+                val dayOcc = occs.filter { it.epochDay == day }
+                val due = dayOcc.count {
+                    it.status != OccurrenceStatus.CANCELLED && it.status != OccurrenceStatus.POSTPONED
+                }
+                val done = dayOcc.count { it.status == OccurrenceStatus.COMPLETED }
+                day to (if (due == 0) 0f else done.toFloat() / due)
+            }
+            val dueAll = occs.count {
+                it.status != OccurrenceStatus.CANCELLED && it.status != OccurrenceStatus.POSTPONED
+            }
+            val doneAll = occs.count { it.status == OccurrenceStatus.COMPLETED }
+            (if (dueAll == 0) 0f else doneAll.toFloat() / dueAll) to series
+        }
+    }
+
+    /** title, remainingMillis, isPaused */
+    fun loadFocus(context: Context): Triple<String, Long, Boolean>? {
+        val app = context.applicationContext as? NaPlannerApp ?: return null
+        return runBlocking {
+            val session = app.container.focusRepository.activeSession()
+                ?: return@runBlocking null
+            val pauseStart = app.container.focusSettings.pauseStartedAt()
+            val live = FocusEngine.liveState(session, System.currentTimeMillis(), pauseStart)
+            Triple(
+                session.taskTitle.ifBlank { "" },
+                live.remainingMillis,
+                session.status == FocusStatus.PAUSED
+            )
+        }
+    }
+}
+
+// ============================================================
+// 1. Daily Progress (2x2)
+// ============================================================
+
+class DailyProgressWidget : GlanceAppWidget() {
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val state = WidgetStateLoader.loadDay(context)
+        provideContent {
+            GlanceTheme {
+                WidgetScaffold {
+                    Column(
+                        modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            context.getString(R.string.widget_daily_progress),
+                            style = TextStyle(fontWeight = FontWeight.Medium)
+                        )
+                        Spacer(GlanceModifier.height(8.dp))
+                        CircularProgressIndicator(
+                            progress = state.rate.coerceIn(0f, 1f),
+                            modifier = GlanceModifier.size(52.dp)
+                        )
+                        Spacer(GlanceModifier.height(6.dp))
+                        Text(
+                            "${(state.rate * 100).toInt()}%",
+                            style = TextStyle(fontWeight = FontWeight.Bold)
+                        )
+                        Spacer(GlanceModifier.height(4.dp))
+                        Text(
+                            context.getString(R.string.widget_completed_fmt, state.completed) +
+                                " · " +
+                                context.getString(R.string.widget_remaining_fmt, (state.due - state.completed).coerceAtLeast(0)),
+                            style = TextStyle(fontSize = 11.sp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================
+// 2. Today's Tasks (3x3)
+// ============================================================
+
+class TodayTasksWidget : GlanceAppWidget() {
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val state = WidgetStateLoader.loadDay(context)
+        provideContent {
+            GlanceTheme {
+                WidgetScaffold {
+                    Column(
+                        modifier = GlanceModifier.fillMaxSize().padding(10.dp)
+                    ) {
+                        Row(
+                            modifier = GlanceModifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                context.getString(R.string.widget_today_tasks),
+                                style = TextStyle(fontWeight = FontWeight.Bold),
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                            Text(
+                                context.getString(
+                                    R.string.widget_task_left_fmt,
+                                    (state.due - state.completed).coerceAtLeast(0)
+                                ),
+                                style = TextStyle(fontSize = 11.sp)
+                            )
+                        }
+                        Spacer(GlanceModifier.height(6.dp))
+                        if (state.rows.isEmpty()) {
+                            Text(
+                                context.getString(R.string.widget_no_tasks),
+                                style = TextStyle(fontSize = 12.sp)
+                            )
+                        } else {
+                            state.rows.forEach { row ->
+                                Row(
+                                    modifier = GlanceModifier.fillMaxWidth().padding(vertical = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically
+                                ) {
+                                    Text(
+                                        if (row.done) "✓" else "○",
+                                        style = TextStyle(
+                                            color = ColorProvider(Color(0xFF2563EB)),
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        modifier = GlanceModifier.clickable(
+                                            actionStartActivity(MainActivity::class.java)
+                                        )
+                                    )
+                                    Spacer(GlanceModifier.width(6.dp))
+                                    Text(
+                                        row.title,
+                                        style = TextStyle(fontSize = 12.sp),
+                                        modifier = GlanceModifier.defaultWeight().clickable(
+                                            actionStartActivity(MainActivity::class.java)
+                                        )
+                                    )
+                                    row.startMinutes?.let {
+                                        Text(
+                                            DateUtils.formatTime(it),
+                                            style = TextStyle(fontSize = 10.sp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================
+// 3. Focus Timer (2x2)
+// ============================================================
+
+class FocusTimerWidget : GlanceAppWidget() {
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val focus = WidgetStateLoader.loadFocus(context)
+        provideContent {
+            GlanceTheme {
+                WidgetScaffold {
+                    Column(
+                        modifier = GlanceModifier.fillMaxSize().padding(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            context.getString(R.string.widget_focus_timer),
+                            style = TextStyle(fontWeight = FontWeight.Medium)
+                        )
+                        Spacer(GlanceModifier.height(6.dp))
+                        if (focus == null) {
+                            Text(
+                                context.getString(R.string.widget_no_session),
+                                style = TextStyle(fontSize = 12.sp)
+                            )
+                            Spacer(GlanceModifier.height(8.dp))
+                            Text(
+                                context.getString(R.string.widget_open_focus),
+                                style = TextStyle(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                modifier = GlanceModifier.clickable(
+                                    actionStartActivity(MainActivity::class.java)
+                                )
+                            )
+                        } else {
+                            Text(
+                                focus.first.ifBlank {
+                                    context.getString(R.string.focus_no_task)
+                                },
+                                style = TextStyle(fontSize = 12.sp)
+                            )
+                            Spacer(GlanceModifier.height(4.dp))
+                            Text(
+                                FocusEngine.formatClock(focus.second),
+                                style = TextStyle(fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                            )
+                            Spacer(GlanceModifier.height(6.dp))
+                            Text(
+                                context.getString(
+                                    if (focus.third) R.string.focus_pause
+                                    else R.string.focus_remaining
+                                ) + " · " + context.getString(R.string.widget_open_focus),
+                                style = TextStyle(fontSize = 11.sp),
+                                modifier = GlanceModifier.clickable(
+                                    actionStartActivity(MainActivity::class.java)
+                                )
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================
+// 4. Weekly Progress (3x2)
+// ============================================================
+
+class WeeklyProgressWidget : GlanceAppWidget() {
+
+    override suspend fun provideGlance(context: Context, id: GlanceId) {
+        val (rate, series) = WidgetStateLoader.loadWeek(context)
+        provideContent {
+            GlanceTheme {
+                WidgetScaffold {
+                    Column(
+                        modifier = GlanceModifier.fillMaxSize().padding(12.dp)
+                    ) {
+                        Row(
+                            modifier = GlanceModifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                context.getString(R.string.widget_week_progress),
+                                style = TextStyle(fontWeight = FontWeight.Bold),
+                                modifier = GlanceModifier.defaultWeight()
+                            )
+                            Text(
+                                "${(rate * 100).toInt()}%",
+                                style = TextStyle(fontWeight = FontWeight.Bold)
+                            )
+                        }
+                        Spacer(GlanceModifier.height(8.dp))
+                        // 7-day bar chart
+                        Row(
+                            modifier = GlanceModifier.fillMaxWidth().height(40.dp),
+                            verticalAlignment = Alignment.Bottom
+                        ) {
+                            series.forEach { (_, dayRate) ->
+                                Column(
+                                    modifier = GlanceModifier.defaultWeight(),
+                                    horizontalAlignment = Alignment.CenterHorizontally
+                                ) {
+                                    Box(
+                                        modifier = GlanceModifier
+                                            .fillMaxWidth()
+                                            .height((4 + 32 * dayRate.coerceIn(0f, 1f)).dp)
+                                            .background(Color(0xFF2563EB))
+                                    ) {}
+                                }
+                            }
+                        }
+                        Spacer(GlanceModifier.height(6.dp))
+                        val best = series.maxByOrNull { it.second }
+                        Text(
+                            context.getString(R.string.widget_best_day) + ": " +
+                                (best?.first?.let {
+                                    DateUtils.formatShortDate(it, Locale.getDefault())
+                                } ?: "—"),
+                            style = TextStyle(fontSize = 11.sp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ============================================================
+// Receivers (one per widget so each pins independently)
+// ============================================================
+
+class DailyProgressWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = DailyProgressWidget()
+}
+
+class TodayTasksWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = TodayTasksWidget()
+}
+
+class FocusTimerWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = FocusTimerWidget()
+}
+
+class WeeklyProgressWidgetReceiver : GlanceAppWidgetReceiver() {
+    override val glanceAppWidget: GlanceAppWidget = WeeklyProgressWidget()
+}
+
+// ============================================================
+// Shared scaffold
+// ============================================================
+
+@Composable
+internal fun WidgetScaffold(content: @Composable () -> Unit) {
+    Box(
+        modifier = GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(Color.White),
+        contentAlignment = Alignment.TopStart
+    ) {
+        content()
+    }
+}

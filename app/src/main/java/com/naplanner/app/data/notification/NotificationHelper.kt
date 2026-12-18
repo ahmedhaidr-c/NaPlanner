@@ -20,6 +20,7 @@ class NotificationHelper(private val context: Context) {
         const val CHANNEL_TASKS = "task_reminders"
         const val CHANNEL_DAILY = "daily_report"
         const val CHANNEL_ACHIEVEMENTS = "achievements"
+        const val CHANNEL_BACKUP = "backup"
     }
 
     fun ensureChannels() {
@@ -117,5 +118,22 @@ class NotificationHelper(private val context: Context) {
             .setContentIntent(appIntent())
             .build()
         post(key.hashCode() / 2 + 100000, notification)
+    }
+
+    /** Quiet notification after the automatic local backup (low priority). */
+    fun autoBackupSaved(file: java.io.File) {
+        val channel = NotificationChannel(
+            CHANNEL_BACKUP, context.getString(R.string.backup_section),
+            NotificationManager.IMPORTANCE_MIN
+        )
+        (context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+            .createNotificationChannel(channel)
+        val notification = NotificationCompat.Builder(context, CHANNEL_BACKUP)
+            .setSmallIcon(R.drawable.ic_notification)
+            .setContentTitle(context.getString(R.string.backup_auto_done))
+            .setContentText(file.name)
+            .setAutoCancel(true)
+            .build()
+        post(99905, notification)
     }
 }

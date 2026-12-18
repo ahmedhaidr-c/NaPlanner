@@ -24,9 +24,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -93,7 +96,8 @@ class DashboardViewModel(
     private val metaRepo: MetaRepository,
     private val settings: SettingsDataStore,
     private val achievements: AchievementService,
-    private val notifier: NotificationHelper
+    private val notifier: NotificationHelper,
+    private val widgetUpdater: com.naplanner.app.data.widget.WidgetUpdater? = null
 ) : ViewModel() {
 
     data class TaskRow(val task: Task, val occurrence: Occurrence, val category: Category?)
@@ -144,6 +148,7 @@ class DashboardViewModel(
     fun completeOccurrence(id: Long, late: Boolean) {
         viewModelScope.launch {
             if (tasksRepo.completeOccurrence(id, late)) {
+                widgetUpdater?.updateAll()
                 val newKeys = achievements.evaluate()
                 if (newKeys.isNotEmpty()) {
                     val s = settings.current()
@@ -157,11 +162,17 @@ class DashboardViewModel(
     }
 
     fun uncompleteOccurrence(id: Long) {
-        viewModelScope.launch { tasksRepo.uncompleteOccurrence(id) }
+        viewModelScope.launch {
+            tasksRepo.uncompleteOccurrence(id)
+            widgetUpdater?.updateAll()
+        }
     }
 
     fun postpone(id: Long, newDay: Long) {
-        viewModelScope.launch { tasksRepo.postponeOccurrence(id, newDay, null, null) }
+        viewModelScope.launch {
+            tasksRepo.postponeOccurrence(id, newDay, null, null)
+            widgetUpdater?.updateAll()
+        }
     }
 }
 
@@ -170,7 +181,10 @@ fun DashboardScreen(
     container: AppContainer,
     onOpenEditor: (Long) -> Unit,
     onOpenTasks: () -> Unit,
-    onOpenReview: () -> Unit
+    onOpenReview: () -> Unit,
+    onOpenFocus: () -> Unit = {},
+    onOpenTemplates: () -> Unit = {},
+    onOpenReport: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel(
         factory = viewModelFactory {
@@ -180,7 +194,8 @@ fun DashboardScreen(
                     container.metaRepository,
                     container.settings,
                     container.achievementService,
-                    container.notificationHelper
+                    container.notificationHelper,
+                    container.widgetUpdater
                 )
             }
         }
@@ -306,6 +321,30 @@ fun DashboardScreen(
                     icon = Icons.Rounded.TrendingUp,
                     tint = androidx.compose.ui.graphics.Color(0xFFDC2626),
                     modifier = Modifier.weight(1f)
+                )
+            }
+        }
+
+        // Quick actions: Focus / Templates / Monthly Report
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                QuickAction(
+                    label = stringResource(R.string.more_focus),
+                    icon = Icons.Rounded.Bolt,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenFocus
+                )
+                QuickAction(
+                    label = stringResource(R.string.more_templates),
+                    icon = Icons.Rounded.Dashboard,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenTemplates
+                )
+                QuickAction(
+                    label = stringResource(R.string.more_monthly_report),
+                    icon = Icons.Rounded.Timeline,
+                    modifier = Modifier.weight(1f),
+                    onClick = onOpenReport
                 )
             }
         }
@@ -542,6 +581,36 @@ private fun DashTaskRow(
                     Text(stringResource(R.string.postpone_day))
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun QuickAction(
+    label: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.primaryContainer,
+        modifier = modifier.clickable { onClick() }
+    ) {
+        Column(
+            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
         }
     }
 }

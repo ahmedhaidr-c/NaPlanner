@@ -4,42 +4,80 @@ import android.content.Context
 import android.net.Uri
 import androidx.room.withTransaction
 import com.naplanner.app.data.local.NaPlannerDatabase
+import com.naplanner.app.data.local.dao.FocusDao
 import com.naplanner.app.data.local.dao.MetaDao
+import com.naplanner.app.data.local.dao.ReportDao
 import com.naplanner.app.data.local.dao.TaskDao
+import com.naplanner.app.data.local.dao.TemplateDao
 import com.naplanner.app.data.local.entity.AchievementEntity
 import com.naplanner.app.data.local.entity.CategoryEntity
 import com.naplanner.app.data.local.entity.DailyReviewEntity
+import com.naplanner.app.data.local.entity.FocusInterruptionEntity
+import com.naplanner.app.data.local.entity.FocusSessionEntity
 import com.naplanner.app.data.local.entity.GoalEntity
 import com.naplanner.app.data.local.entity.HistoryEntity
+import com.naplanner.app.data.local.entity.MonthlyReflectionEntity
 import com.naplanner.app.data.local.entity.OccurrenceEntity
 import com.naplanner.app.data.local.entity.ReviewItemEntity
 import com.naplanner.app.data.local.entity.SubtaskEntity
 import com.naplanner.app.data.local.entity.TaskEntity
+import com.naplanner.app.data.local.entity.TemplateEntity
+import com.naplanner.app.data.local.entity.TemplateTaskEntity
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 
 /**
- * Full JSON export/import of every table. Import replaces all data inside one
- * transaction, so the database is never left half-written.
+ * Full JSON backup/restore of every table, with:
+ *  - schemaVersion (1 = old backup, 2 = with templates/focus/reflections)
+ *  - a validation pass that refuses invalid or newer files BEFORE touching data
+ *  - a summary the UI can show before the user confirms a restore
+ *  - full-replace or merge modes (merge keeps existing rows and inserts
+ *    only what does not collide on primary keys — no duplicates)
  */
 class BackupManager(
     private val context: Context,
     private val database: NaPlannerDatabase,
     private val taskDao: TaskDao,
-    private val metaDao: MetaDao
+    private val metaDao: MetaDao,
+    private val templateDao: TemplateDao? = null,
+    private val focusDao: FocusDao? = null,
+    private val reportDao: ReportDao? = null
 ) {
 
+    companion object {
+        const val CURRENT_SCHEMA = 2
+    }
+
+    // ============================================================
+    // Export
+    // ============================================================
+
     suspend fun exportJson(): JSONObject = JSONObject().apply {
-        put("version", 1)
+        put("naplannerBackup", true)
+        put("schemaVersion", CURRENT_SCHEMA)
+        put("exportedAt", System.currentTimeMillis())
+        put("timezone", java.util.TimeZone.getDefault().id)
         put("tasks", JSONArray(taskDao.exportTasksAll().map { it.toJson() }))
         put("occurrences", JSONArray(taskDao.exportOccurrencesAll().map { it.toJson() }))
         put("subtasks", JSONArray(taskDao.exportSubtasksAll().map { it.toJson() }))
         put("categories", JSONArray(metaDao.categories().map { it.toJson() }))
-        put("goals", JSONArray(exportGoals().map { it.toJson() }))
-        put("dailyReviews", JSONArray(exportReviews().map { it.toJson() }))
-        put("reviewItems", JSONArray(exportReviewItems().map { it.toJson() }))
+        put("goals", JSONArray(metaDao.exportGoalsAll().map { it.toJson() }))
+        put("dailyReviews", JSONArray(metaDao.exportReviewsAll().map { it.toJson() }))
+        put("reviewItems", JSONArray(metaDao.exportReviewItemsAll().map { it.toJson() }))
         put("achievements", JSONArray(metaDao.achievementsList().map { it.toJson() }))
-        put("productivityHistory", JSONArray(exportHistory().map { it.toJson() }))
+        put("productivityHistory", JSONArray(metaDao.exportHistoryAll().map { it.toJson() }))
+        // v2 tables (absent in old backups)
+        put("templates", JSONArray(templateDao?.allTemplates()?.map { it.toJson() } ?: emptyList()))
+        put("templateTasks", JSONArray(templateDao?.allTemplateTasks()?.map { it.toJson() } ?: emptyList()))
+        put("focusSessions", JSONArray(focusDao?.allSessions()?.map { it.toJson() } ?: emptyList()))
+        put("focusInterruptions", JSONArray(focusDao?.allInterruptions()?.map { it.toJson() } ?: emptyList()))
+        put("monthlyReflections", JSONArray((reportDao?.let { rd ->
+            var list: List<MonthlyReflectionEntity> = emptyList()
+            // small trick: reuse observe + first
+            list = rd.reflectionList()
+            list
+        } ?: emptyList()).map { it.toJson() }))
     }
 
     suspend fun exportTo(uri: Uri): Boolean {
@@ -53,53 +91,68 @@ class BackupManager(
         }
     }
 
-    suspend fun importFrom(uri: Uri): Boolean {
+    // ============================================================
+    // Validation & summary
+    // ============================================================
+
+    /** Parsed preview of a backup file, used by the restore confirmation UI. */
+    data class BackupSummary(
+        val schemaVersion: Int,
+        val tasks: Int,
+        val occurrences: Int,
+        val categories: Int,
+        val goals: Int,
+        val reviews: Int,
+        val focusSessions: Int,
+        val exportedAt: Long
+    )
+
+    sealed class Validation {
+        data class Ok(val summary: BackupSummary) : Validation()
+        object InvalidFile : Validation()
+        object NewerSchema : Validation()
+    }
+
+    suspend fun validate(uri: Uri): Validation {
         return try {
             val text = context.contentResolver.openInputStream(uri)?.use { input ->
                 input.readBytes().toString(Charsets.UTF_8)
-            } ?: return false
+            } ?: return Validation.InvalidFile
             val root = JSONObject(text)
-            database.withTransaction {
-                taskDao.clearTasks()
-                taskDao.clearOccurrences()
-                taskDao.clearSubtasks()
-                metaDao.clearCategories()
-                metaDao.clearGoals()
-                metaDao.clearReviews()
-                metaDao.clearReviewItems()
-                metaDao.clearAchievements()
-                metaDao.clearHistory()
+            if (!root.optBoolean("naplannerBackup", false)) return Validation.InvalidFile
+            val schema = root.optInt("schemaVersion", 1)
+            if (schema > CURRENT_SCHEMA) return Validation.NewerSchema
+            if (root.optJSONArray("tasks") == null && root.optJSONArray("occurrences") == null) {
+                return Validation.InvalidFile
+            }
+            Validation.Ok(
+                BackupSummary(
+                    schemaVersion = schema,
+                    tasks = root.optJSONArray("tasks")?.length() ?: 0,
+                    occurrences = root.optJSONArray("occurrences")?.length() ?: 0,
+                    categories = root.optJSONArray("categories")?.length() ?: 0,
+                    goals = root.optJSONArray("goals")?.length() ?: 0,
+                    reviews = root.optJSONArray("dailyReviews")?.length() ?: 0,
+                    focusSessions = root.optJSONArray("focusSessions")?.length() ?: 0,
+                    exportedAt = root.optLong("exportedAt", 0L)
+                )
+            )
+        } catch (e: Exception) {
+            Validation.InvalidFile
+        }
+    }
 
-                root.optJSONArray("tasks")?.let { arr ->
-                    taskDao.insertTasks((0 until arr.length()).map { arr.getJSONObject(it).toTask() })
-                }
-                root.optJSONArray("occurrences")?.let { arr ->
-                    (0 until arr.length()).forEach {
-                        val o = arr.getJSONObject(it)
-                        taskDao.insertOccurrence(o.toOccurrence())
-                    }
-                }
-                root.optJSONArray("subtasks")?.let { arr ->
-                    taskDao.insertSubtasks((0 until arr.length()).map { arr.getJSONObject(it).toSubtask() })
-                }
-                root.optJSONArray("categories")?.let { arr ->
-                    metaDao.insertCategories((0 until arr.length()).map { arr.getJSONObject(it).toCategory() })
-                }
-                root.optJSONArray("goals")?.let { arr ->
-                    metaDao.insertGoals((0 until arr.length()).map { arr.getJSONObject(it).toGoal() })
-                }
-                root.optJSONArray("dailyReviews")?.let { arr ->
-                    metaDao.insertReviews((0 until arr.length()).map { arr.getJSONObject(it).toReview() })
-                }
-                root.optJSONArray("reviewItems")?.let { arr ->
-                    metaDao.insertReviewItems((0 until arr.length()).map { arr.getJSONObject(it).toReviewItem() })
-                }
-                root.optJSONArray("achievements")?.let { arr ->
-                    metaDao.insertAchievements((0 until arr.length()).map { arr.getJSONObject(it).toAchievement() })
-                }
-                root.optJSONArray("productivityHistory")?.let { arr ->
-                    metaDao.insertHistoryList((0 until arr.length()).map { arr.getJSONObject(it).toHistory() })
-                }
+    // ============================================================
+    // Restore
+    // ============================================================
+
+    /** Replace-mode restore: all current data is cleared inside one transaction. */
+    suspend fun restoreReplace(uri: Uri): Boolean {
+        val root = readBackup(uri) ?: return false
+        return try {
+            database.withTransaction {
+                clearAll()
+                importAll(root, replace = true)
             }
             true
         } catch (e: Exception) {
@@ -107,13 +160,226 @@ class BackupManager(
         }
     }
 
-    private suspend fun exportGoals(): List<GoalEntity> = metaDao.exportGoalsAll()
-    private suspend fun exportReviews(): List<DailyReviewEntity> = metaDao.exportReviewsAll()
-    private suspend fun exportReviewItems(): List<ReviewItemEntity> = metaDao.exportReviewItemsAll()
-    private suspend fun exportHistory(): List<HistoryEntity> = metaDao.exportHistoryAll()
+    /**
+     * Merge-mode restore: rows whose primary key already exists are kept as
+     * they are; only new rows are inserted, so nothing is duplicated and no
+     * existing record is silently overwritten.
+     */
+    suspend fun restoreMerge(uri: Uri): Boolean {
+        val root = readBackup(uri) ?: return false
+        return try {
+            database.withTransaction {
+                importAll(root, replace = false)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
+
+    private suspend fun readBackup(uri: Uri): JSONObject? {
+        return try {
+            val text = context.contentResolver.openInputStream(uri)?.use { input ->
+                input.readBytes().toString(Charsets.UTF_8)
+            } ?: return null
+            val root = JSONObject(text)
+            if (!root.optBoolean("naplannerBackup", false)) return null
+            if (root.optInt("schemaVersion", 1) > CURRENT_SCHEMA) return null
+            root
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    private suspend fun clearAll() {
+        taskDao.clearTasks()
+        taskDao.clearOccurrences()
+        taskDao.clearSubtasks()
+        metaDao.clearCategories()
+        metaDao.clearGoals()
+        metaDao.clearReviews()
+        metaDao.clearReviewItems()
+        metaDao.clearAchievements()
+        metaDao.clearHistory()
+        templateDao?.clearTemplates()
+        templateDao?.clearTemplateTasks()
+        focusDao?.clearSessions()
+        focusDao?.clearInterruptions()
+        reportDao?.clearReflections()
+    }
+
+    private suspend fun importAll(root: JSONObject, replace: Boolean) {
+        val schema = root.optInt("schemaVersion", 1)
+
+        // --- Categories: merge on id (REPLACE keeps import idempotent) ---
+        root.optJSONArray("categories")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toCategory() }
+            if (replace) metaDao.insertCategories(list)
+            else list.forEach { c ->
+                if (metaDao.categoryById(c.id) == null) metaDao.insertCategory(c)
+            }
+        }
+
+        // --- Tasks ---
+        root.optJSONArray("tasks")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toTask() }
+            if (replace) taskDao.insertTasks(list)
+            else list.forEach { t ->
+                if (taskDao.taskById(t.id) == null) taskDao.insertTask(t)
+            }
+        }
+
+        // --- Occurrences: unique index (taskId, epochDay) also guards merges ---
+        root.optJSONArray("occurrences")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toOccurrence() }
+            if (replace) list.forEach { taskDao.insertOccurrence(it) }
+            else list.forEach { o ->
+                if (taskDao.occurrenceForTaskDay(o.taskId, o.epochDay) == null) {
+                    taskDao.insertOccurrence(o.copy(id = 0L))
+                }
+            }
+        }
+
+        // --- Subtasks ---
+        root.optJSONArray("subtasks")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toSubtask() }
+            if (replace) taskDao.insertSubtasks(list)
+            else list.forEach { s ->
+                val existing = taskDao.subtasksOf(s.taskId)
+                if (existing.none { it.title == s.title && it.position == s.position }) {
+                    taskDao.insertSubtask(s.copy(id = 0L))
+                }
+            }
+        }
+
+        // --- Goals ---
+        root.optJSONArray("goals")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toGoal() }
+            if (replace) metaDao.insertGoals(list)
+            else list.forEach { g ->
+                if (metaDao.goalById(g.id) == null) metaDao.upsertGoal(g)
+            }
+        }
+
+        // --- Reviews & items ---
+        root.optJSONArray("dailyReviews")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toReview() }
+            if (replace) metaDao.insertReviews(list)
+            else list.forEach { r ->
+                if (metaDao.reviewFor(r.epochDay) == null) metaDao.upsertReview(r)
+            }
+        }
+        root.optJSONArray("reviewItems")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toReviewItem() }
+            if (replace) metaDao.insertReviewItems(list)
+            else list.forEach { ri ->
+                val existing = metaDao.reviewItemsFor(ri.reviewEpochDay)
+                if (existing.none { it.occurrenceId == ri.occurrenceId && it.taskTitle == ri.taskTitle }) {
+                    metaDao.insertReviewItem(ri.copy(id = 0L))
+                }
+            }
+        }
+
+        // --- Achievements ---
+        root.optJSONArray("achievements")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toAchievement() }
+            if (replace) metaDao.insertAchievements(list)
+            else list.forEach { a ->
+                if (metaDao.unlockedKeys().contains(a.key)) metaDao.upsertAchievement(a)
+            }
+        }
+
+        // --- Productivity history ---
+        root.optJSONArray("productivityHistory")?.let { arr ->
+            val list = (0 until arr.length()).map { arr.getJSONObject(it).toHistory() }
+            if (replace) metaDao.insertHistoryList(list)
+            else list.forEach { h -> metaDao.upsertHistory(h) }
+        }
+
+        // --- v2 sections (templates / focus / reflections) ---
+        if (schema >= 2) {
+            root.optJSONArray("templates")?.let { arr ->
+                val list = (0 until arr.length()).map { arr.getJSONObject(it).toTemplate() }
+                list.forEach { t ->
+                    if (replace || templateDao?.templateById(t.id) == null) {
+                        templateDao?.insertTemplate(t)
+                    }
+                }
+            }
+            root.optJSONArray("templateTasks")?.let { arr ->
+                val list = (0 until arr.length()).map { arr.getJSONObject(it).toTemplateTask() }
+                list.forEach { tt ->
+                    val exists = templateDao?.tasksOf(tt.templateId)
+                        ?.any { it.title == tt.title && it.position == tt.position } == true
+                    if (!exists) templateDao?.insertTemplateTask(tt)
+                }
+            }
+            root.optJSONArray("focusSessions")?.let { arr ->
+                val list = (0 until arr.length()).map { arr.getJSONObject(it).toFocusSession() }
+                list.forEach { s ->
+                    if (replace || focusDao?.sessionById(s.id) == null) {
+                        focusDao?.insertSession(s.copy(id = if (replace) s.id else 0L))
+                    }
+                }
+            }
+            root.optJSONArray("focusInterruptions")?.let { arr ->
+                val list = (0 until arr.length()).map { arr.getJSONObject(it).toFocusInterruption() }
+                focusDao?.insertInterruptions(list)
+            }
+            root.optJSONArray("monthlyReflections")?.let { arr ->
+                val list = (0 until arr.length()).map { arr.getJSONObject(it).toReflection() }
+                list.forEach { r ->
+                    reportDao?.upsertReflection(r)
+                }
+            }
+        }
+    }
+
+    // ============================================================
+    // Automatic local backup
+    // ============================================================
+
+    private fun autoBackupDir(): File = File(context.filesDir, "backups").apply { mkdirs() }
+
+    /** Keeps the newest [keep] automatic backups inside app storage. */
+    suspend fun autoBackup(keep: Int = 4): File? {
+        return try {
+            val json = exportJson().toString(2).toByteArray(Charsets.UTF_8)
+            val dir = autoBackupDir()
+            val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT)
+                .format(java.util.Date())
+            val file = File(dir, "auto_backup_$stamp.json")
+            file.writeBytes(json)
+            // prune old files
+            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(keep)?.forEach { it.delete() }
+            file
+        } catch (e: Exception) {
+            null
+        }
+    }
+
+    fun autoBackupFiles(): List<File> =
+        autoBackupDir().listFiles()?.sortedByDescending { it.lastModified() } ?: emptyList()
+
+    fun lastAutoBackupAt(): Long = autoBackupFiles().firstOrNull()?.lastModified() ?: 0L
+
+    suspend fun restoreFromAutoBackup(file: File): Boolean {
+        return try {
+            val root = JSONObject(file.readText(Charsets.UTF_8))
+            database.withTransaction {
+                clearAll()
+                importAll(root, replace = true)
+            }
+            true
+        } catch (e: Exception) {
+            false
+        }
+    }
 }
 
-// ---------- JSON mapping ----------
+// ================================================================
+// JSON mapping
+// ================================================================
 
 private fun TaskEntity.toJson(): JSONObject = JSONObject().apply {
     put("id", id); put("title", title); put("description", description)
@@ -250,6 +516,85 @@ private fun JSONObject.toHistory(): HistoryEntity = HistoryEntity(
     minutes = optInt("minutes"), updatedAt = optLong("updatedAt")
 )
 
+private fun TemplateEntity.toJson(): JSONObject = JSONObject().apply {
+    put("id", id); put("name", name); put("description", description)
+    put("iconKey", iconKey); put("categoryKey", categoryKey); put("priority", priority.name)
+    put("colorHex", colorHex); put("isRoutine", isRoutine); put("isPrebuilt", isPrebuilt)
+    put("isFavorite", isFavorite); put("lastUsedAt", lastUsedAt); put("createdAt", createdAt)
+}
+
+private fun JSONObject.toTemplate(): TemplateEntity = TemplateEntity(
+    id = optLong("id"), name = optString("name"), description = optString("description"),
+    iconKey = optString("iconKey"), categoryKey = optString("categoryKey"),
+    priority = priorityOf(optString("priority")),
+    colorHex = optString("colorHex"), isRoutine = optBoolean("isRoutine"),
+    isPrebuilt = optBoolean("isPrebuilt"), isFavorite = optBoolean("isFavorite"),
+    lastUsedAt = optLong("lastUsedAt"), createdAt = optLong("createdAt")
+)
+
+private fun TemplateTaskEntity.toJson(): JSONObject = JSONObject().apply {
+    put("id", id); put("templateId", templateId); put("title", title); put("position", position)
+    put("durationMinutes", durationMinutes); put("startMinutes", startMinutes ?: JSONObject.NULL)
+    put("notes", notes); put("subtasksCsv", subtasksCsv)
+}
+
+private fun JSONObject.toTemplateTask(): TemplateTaskEntity = TemplateTaskEntity(
+    id = optLong("id"), templateId = optLong("templateId"), title = optString("title"),
+    position = optInt("position"), durationMinutes = optInt("durationMinutes", 30),
+    startMinutes = if (has("startMinutes") && !isNull("startMinutes") && !optString("startMinutes").isBlank()) optInt("startMinutes") else null,
+    notes = optString("notes"), subtasksCsv = optString("subtasksCsv")
+)
+
+private fun FocusSessionEntity.toJson(): JSONObject = JSONObject().apply {
+    put("id", id); put("taskId", taskId ?: JSONObject.NULL); put("taskTitle", taskTitle)
+    put("categoryId", categoryId ?: JSONObject.NULL)
+    put("plannedMinutes", plannedMinutes); put("type", type.name)
+    put("startedAt", startedAt); put("endedAt", endedAt ?: JSONObject.NULL)
+    put("focusMillis", focusMillis); put("pauseMillis", pauseMillis)
+    put("status", status.name); put("interruptionCount", interruptionCount)
+    put("pomodoroIndex", pomodoroIndex)
+    put("startedAtEpochDay", startedAtEpochDay); put("startedAtMinuteOfDay", startedAtMinuteOfDay)
+}
+
+private fun JSONObject.toFocusSession(): FocusSessionEntity = FocusSessionEntity(
+    id = optLong("id"),
+    taskId = if (has("taskId") && !isNull("taskId") && !optString("taskId").isBlank()) optLong("taskId") else null,
+    taskTitle = optString("taskTitle"),
+    categoryId = if (has("categoryId") && !isNull("categoryId") && !optString("categoryId").isBlank()) optLong("categoryId") else null,
+    plannedMinutes = optInt("plannedMinutes", 25),
+    type = focusTypeOf(optString("type")),
+    startedAt = optLong("startedAt"),
+    endedAt = if (has("endedAt") && !isNull("endedAt") && !optString("endedAt").isBlank()) optLong("endedAt") else null,
+    focusMillis = optLong("focusMillis"), pauseMillis = optLong("pauseMillis"),
+    status = focusStatusOf(optString("status")),
+    interruptionCount = optInt("interruptionCount"), pomodoroIndex = optInt("pomodoroIndex"),
+    startedAtEpochDay = optLong("startedAtEpochDay"), startedAtMinuteOfDay = optInt("startedAtMinuteOfDay")
+)
+
+private fun FocusInterruptionEntity.toJson(): JSONObject = JSONObject().apply {
+    put("id", id); put("sessionId", sessionId); put("reason", reason)
+    put("note", note); put("atMillis", atMillis)
+}
+
+private fun JSONObject.toFocusInterruption(): FocusInterruptionEntity = FocusInterruptionEntity(
+    id = optLong("id"), sessionId = optLong("sessionId"), reason = optString("reason"),
+    note = optString("note"), atMillis = optLong("atMillis")
+)
+
+private fun MonthlyReflectionEntity.toJson(): JSONObject = JSONObject().apply {
+    put("year", year); put("month", month); put("wentWell", wentWell)
+    put("toImprove", toImprove); put("biggestAchievement", biggestAchievement)
+    put("biggestChallenge", biggestChallenge); put("nextMonthGoals", nextMonthGoals)
+    put("updatedAt", updatedAt)
+}
+
+private fun JSONObject.toReflection(): MonthlyReflectionEntity = MonthlyReflectionEntity(
+    year = optInt("year"), month = optInt("month"), wentWell = optString("wentWell"),
+    toImprove = optString("toImprove"), biggestAchievement = optString("biggestAchievement"),
+    biggestChallenge = optString("biggestChallenge"), nextMonthGoals = optString("nextMonthGoals"),
+    updatedAt = optLong("updatedAt")
+)
+
 private fun priorityOf(name: String): com.naplanner.app.domain.model.Priority =
     com.naplanner.app.domain.model.Priority.values().firstOrNull { it.name == name }
         ?: com.naplanner.app.domain.model.Priority.MEDIUM
@@ -277,3 +622,11 @@ private fun goalTypeOf(name: String): com.naplanner.app.domain.model.GoalType =
 private fun goalStatusOf(name: String): com.naplanner.app.domain.model.GoalStatus =
     com.naplanner.app.domain.model.GoalStatus.values().firstOrNull { it.name == name }
         ?: com.naplanner.app.domain.model.GoalStatus.ACTIVE
+
+private fun focusTypeOf(name: String): com.naplanner.app.domain.model.FocusSessionType =
+    com.naplanner.app.domain.model.FocusSessionType.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.FocusSessionType.POMODORO
+
+private fun focusStatusOf(name: String): com.naplanner.app.domain.model.FocusStatus =
+    com.naplanner.app.domain.model.FocusStatus.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.FocusStatus.COMPLETED

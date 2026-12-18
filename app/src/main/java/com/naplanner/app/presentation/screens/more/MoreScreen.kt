@@ -14,11 +14,16 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.rounded.Dashboard
 import androidx.compose.material.icons.rounded.EmojiEvents
+import androidx.compose.material.icons.rounded.FlashOn
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.Timeline
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -82,6 +87,11 @@ fun MoreScreen(container: AppContainer, onOpen: (String) -> Unit) {
         MoreRow(Icons.Rounded.History, stringResource(R.string.more_review)) { onOpen(Routes.REVIEW) }
         MoreRow(Icons.Rounded.Flag, stringResource(R.string.more_goals)) { onOpen(Routes.GOALS) }
         MoreRow(Icons.Rounded.EmojiEvents, stringResource(R.string.more_achievements)) { onOpen(Routes.ACHIEVEMENTS) }
+        MoreRow(Icons.Rounded.Timeline, stringResource(R.string.more_monthly_report)) { onOpen(Routes.MONTHLY_REPORT) }
+        MoreRow(Icons.Rounded.FlashOn, stringResource(R.string.more_focus)) { onOpen(Routes.FOCUS) }
+        MoreRow(Icons.Rounded.Dashboard, stringResource(R.string.more_templates)) { onOpen(Routes.TEMPLATES) }
+        MoreRow(Icons.Rounded.Storage, stringResource(R.string.more_data_backup)) { onOpen(Routes.EXPORT) }
+        MoreRow(Icons.Rounded.Widgets, stringResource(R.string.more_widgets)) { onOpen(Routes.WIDGETS_GUIDE) }
         MoreRow(Icons.Rounded.Settings, stringResource(R.string.more_settings)) { onOpen(Routes.SETTINGS) }
 
         Spacer(Modifier.weight(1f))

@@ -37,12 +37,19 @@ import com.naplanner.app.presentation.screens.achievements.AchievementsScreen
 import com.naplanner.app.presentation.screens.analytics.AnalyticsScreen
 import com.naplanner.app.presentation.screens.calendar.CalendarScreen
 import com.naplanner.app.presentation.screens.dashboard.DashboardScreen
+import com.naplanner.app.presentation.screens.export.ExportScreen
+import com.naplanner.app.presentation.screens.focus.FocusAnalyticsScreen
+import com.naplanner.app.presentation.screens.focus.FocusScreen
+import com.naplanner.app.presentation.screens.focus.FocusSettingsScreen
 import com.naplanner.app.presentation.screens.goals.GoalsScreen
 import com.naplanner.app.presentation.screens.more.MoreScreen
+import com.naplanner.app.presentation.screens.report.MonthlyReportScreen
 import com.naplanner.app.presentation.screens.review.DailyReviewScreen
 import com.naplanner.app.presentation.screens.settings.SettingsScreen
 import com.naplanner.app.presentation.screens.tasks.TaskEditorScreen
 import com.naplanner.app.presentation.screens.tasks.TasksScreen
+import com.naplanner.app.presentation.screens.templates.TemplatesScreen
+import com.naplanner.app.presentation.screens.widgets.WidgetsGuideScreen
 import com.naplanner.app.presentation.theme.NaPlannerTheme
 
 object Routes {
@@ -55,6 +62,13 @@ object Routes {
     const val GOALS = "goals"
     const val ACHIEVEMENTS = "achievements"
     const val SETTINGS = "settings"
+    const val MONTHLY_REPORT = "monthly_report"
+    const val EXPORT = "export"
+    const val TEMPLATES = "templates"
+    const val FOCUS = "focus"
+    const val FOCUS_SETTINGS = "focus_settings"
+    const val FOCUS_ANALYTICS = "focus_analytics"
+    const val WIDGETS_GUIDE = "widgets_guide"
     const val EDITOR = "editor/{taskId}"
     fun editor(taskId: Long) = "editor/$taskId"
 }
@@ -114,7 +128,10 @@ private fun MainNav(container: AppContainer) {
                     container = container,
                     onOpenEditor = { navController.navigate(Routes.editor(it)) },
                     onOpenTasks = { navController.navigate(Routes.TASKS) },
-                    onOpenReview = { navController.navigate(Routes.REVIEW) }
+                    onOpenReview = { navController.navigate(Routes.REVIEW) },
+                    onOpenFocus = { navController.navigate(Routes.FOCUS) },
+                    onOpenTemplates = { navController.navigate(Routes.TEMPLATES) },
+                    onOpenReport = { navController.navigate(Routes.MONTHLY_REPORT) }
                 )
             }
             composable(Routes.TASKS) {
@@ -144,6 +161,34 @@ private fun MainNav(container: AppContainer) {
             composable(Routes.GOALS) { GoalsScreen(container = container) }
             composable(Routes.ACHIEVEMENTS) { AchievementsScreen(container = container) }
             composable(Routes.SETTINGS) { SettingsScreen(container = container) }
+            composable(Routes.MONTHLY_REPORT) {
+                MonthlyReportScreen(container = container, onBack = { navController.popBackStack() })
+            }
+            composable(Routes.EXPORT) {
+                ExportScreen(container = container, onBack = { navController.popBackStack() })
+            }
+            composable(Routes.TEMPLATES) {
+                TemplatesScreen(container = container, onBack = { navController.popBackStack() })
+            }
+            composable(
+                Routes.FOCUS,
+                deepLinks = listOf(navDeepLink { uriPattern = "naplanner://focus" })
+            ) {
+                FocusScreen(
+                    container = container,
+                    onOpenSettings = { navController.navigate(Routes.FOCUS_SETTINGS) },
+                    onOpenAnalytics = { navController.navigate(Routes.FOCUS_ANALYTICS) }
+                )
+            }
+            composable(Routes.FOCUS_SETTINGS) {
+                FocusSettingsScreen(container = container, onBack = { navController.popBackStack() })
+            }
+            composable(Routes.FOCUS_ANALYTICS) {
+                FocusAnalyticsScreen(container = container, onBack = { navController.popBackStack() })
+            }
+            composable(Routes.WIDGETS_GUIDE) {
+                WidgetsGuideScreen(onBack = { navController.popBackStack() })
+            }
             composable(
                 Routes.EDITOR,
                 arguments = listOf(
