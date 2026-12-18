@@ -2,6 +2,7 @@ package com.naplanner.app.di
 
 import android.content.Context
 import androidx.room.Room
+import com.naplanner.app.data.backup.BackupManager
 import com.naplanner.app.data.local.NaPlannerDatabase
 import com.naplanner.app.data.notification.AlarmScheduler
 import com.naplanner.app.data.notification.NotificationHelper
@@ -22,7 +23,7 @@ class AppContainer(context: Context) {
 
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
-    private val appContext = context.applicationContext
+    val appContext: Context = context.applicationContext
 
     val database: NaPlannerDatabase =
         Room.databaseBuilder(appContext, NaPlannerDatabase::class.java, NaPlannerDatabase.NAME).build()
@@ -36,6 +37,7 @@ class AppContainer(context: Context) {
     val achievementService = AchievementService(taskDao, metaDao)
     val alarmScheduler = AlarmScheduler(appContext, taskDao, settings)
     val notificationHelper = NotificationHelper(appContext)
+    val backupManager = BackupManager(appContext, database, taskDao, metaDao)
 
     fun onAppStart() {
         appScope.launch {

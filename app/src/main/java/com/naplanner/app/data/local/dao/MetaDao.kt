@@ -120,6 +120,18 @@ interface MetaDao {
     @Query("SELECT * FROM productivity_history ORDER BY epochDay DESC")
     fun observeHistory(): Flow<List<HistoryEntity>>
 
+    @Query("SELECT * FROM goals")
+    suspend fun exportGoalsAll(): List<GoalEntity>
+
+    @Query("SELECT * FROM daily_reviews")
+    suspend fun exportReviewsAll(): List<DailyReviewEntity>
+
+    @Query("SELECT * FROM review_items")
+    suspend fun exportReviewItemsAll(): List<ReviewItemEntity>
+
+    @Query("SELECT * FROM productivity_history")
+    suspend fun exportHistoryAll(): List<HistoryEntity>
+
     @Query("DELETE FROM productivity_history")
     suspend fun clearHistory()
 }

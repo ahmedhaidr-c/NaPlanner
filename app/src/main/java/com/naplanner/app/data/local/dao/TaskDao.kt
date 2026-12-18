@@ -123,6 +123,15 @@ interface TaskDao {
     @Query("SELECT * FROM subtasks WHERE taskId = :taskId ORDER BY position")
     suspend fun subtasksOf(taskId: Long): List<SubtaskEntity>
 
+    @Query("SELECT * FROM tasks")
+    suspend fun exportTasksAll(): List<TaskEntity>
+
+    @Query("SELECT * FROM occurrences")
+    suspend fun exportOccurrencesAll(): List<OccurrenceEntity>
+
+    @Query("SELECT * FROM subtasks")
+    suspend fun exportSubtasksAll(): List<SubtaskEntity>
+
     @Query("SELECT taskId AS taskId, COUNT(*) AS total, " +
         "SUM(CASE WHEN isDone THEN 1 ELSE 0 END) AS done FROM subtasks GROUP BY taskId")
     fun observeSubtaskCounts(): Flow<List<SubtaskCountRow>>
