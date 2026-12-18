@@ -10,11 +10,12 @@ import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
 import androidx.glance.action.ActionParameters
 import androidx.glance.action.actionParametersOf
-import androidx.glance.action.actionRunCallback
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
+import androidx.glance.appwidget.action.ActionCallback
+import androidx.glance.appwidget.action.actionRunCallback
 import androidx.glance.appwidget.cornerRadius
 import androidx.glance.appwidget.provideContent
 import androidx.glance.background
@@ -223,7 +224,7 @@ class TodayTasksWidget : GlanceAppWidget() {
                                     Text(
                                         if (row.done) "✓" else "○",
                                         style = TextStyle(
-                                            color = ColorProvider(Color(0xFF2563EB), Color(0xFF93C5FD)),
+                                            color = GlanceTheme.colors.primary,
                                             fontWeight = FontWeight.Bold
                                         ),
                                         modifier = GlanceModifier.clickable(
@@ -366,9 +367,7 @@ class WeeklyProgressWidget : GlanceAppWidget() {
                                         modifier = GlanceModifier
                                             .fillMaxWidth()
                                             .height((4 + 32 * dayRate.coerceIn(0f, 1f)).dp)
-                                            .background(
-                                                ColorProvider(Color(0xFF2563EB), Color(0xFF60A5FA))
-                                            )
+                                            .background(GlanceTheme.colors.primary)
                                     ) {}
                                 }
                             }
@@ -417,9 +416,9 @@ class WeeklyProgressWidgetReceiver : GlanceAppWidgetReceiver() {
 internal fun WidgetScaffold(content: @Composable () -> Unit) {
     Box(
         modifier = GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(
-            // Day/night: a dark-themed launcher renders light text, which is
-            // unreadable on a hardcoded white background.
-            ColorProvider(Color(0xFFF8FAFC), Color(0xFF111A2C))
+            // Theme-aware surface: readable in both light and dark launchers
+            // (the old hardcoded white broke dark-mode text).
+            GlanceTheme.colors.widgetBackground
         ),
         contentAlignment = Alignment.TopStart
     ) {
@@ -434,7 +433,7 @@ internal fun WidgetScaffold(content: @Composable () -> Unit) {
 internal val occurrenceIdParamKey = ActionParameters.Key<Long>("occurrenceId")
 
 /** Completes a task occurrence straight from the Today's-tasks widget. */
-class CompleteOccurrenceAction : androidx.glance.action.ActionCallback {
+class CompleteOccurrenceAction : ActionCallback {
     override suspend fun onAction(
         context: Context,
         glanceId: GlanceId,

@@ -239,9 +239,10 @@ fun SettingsScreen(container: AppContainer) {
                                     }
                                 }
                             }
-                            if (avatarBitmap != null) {
+                            val bmp = avatarBitmap
+                            if (bmp != null) {
                                 Image(
-                                    bitmap = avatarBitmap.asImageBitmap(),
+                                    bitmap = bmp.asImageBitmap(),
                                     contentDescription = null,
                                     contentScale = ContentScale.Crop,
                                     modifier = Modifier.size(56.dp).background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)

@@ -415,7 +415,7 @@ private fun GoalDialog(
                         target = t.map { c ->
                             val n = Character.getNumericValue(c)
                             if (c.isDigit() && n in 0..9) ('0' + n).toChar() else c
-                        }.filter { it.isDigit() }
+                        }.filter { it.isDigit() }.joinToString("")
                     },
                     label = { Text(stringResource(R.string.goal_target)) },
                     singleLine = true

@@ -125,8 +125,8 @@ class TasksViewModel(
 
     // Single source of truth for the UI chips: survives rotation, so the
     // chips can never desync from the data after a config change.
-    val filterState: androidx.coroutines.flow.StateFlow<Filter> = filter
-    val categoryFilterState: androidx.coroutines.flow.StateFlow<Long?> = categoryFilter
+    val filterState: kotlinx.coroutines.flow.StateFlow<Filter> = filter
+    val categoryFilterState: kotlinx.coroutines.flow.StateFlow<Long?> = categoryFilter
 
     val categories = metaRepo.observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
