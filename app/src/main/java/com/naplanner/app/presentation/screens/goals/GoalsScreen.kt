@@ -106,7 +106,11 @@ class GoalsViewModel(
                 emit(uis to categories)
             }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<Pair<List<GoalUi>, List<Category>>>())
+        .stateIn(
+            viewModelScope,
+            SharingStarted.WhileSubscribed(5000),
+            emptyList<GoalUi>() to emptyList<Category>()
+        )
 
     fun save(goal: Goal) {
         viewModelScope.launch { metaRepo.saveGoal(goal) }

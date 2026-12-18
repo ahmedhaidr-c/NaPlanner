@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.material3.ExperimentalMaterial3Api::class)
+
 package com.naplanner.app.presentation.screens.settings
 
 import android.content.Context

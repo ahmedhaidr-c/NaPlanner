@@ -355,7 +355,7 @@ private fun ReasonRow(
     title: String,
     selectedReason: Int,
     customText: String,
-    reasonNames: List<String>,
+    reasonNames: Array<String>,
     onReasonSelected: (Int) -> Unit,
     onCustomTextChanged: (String) -> Unit
 ) {

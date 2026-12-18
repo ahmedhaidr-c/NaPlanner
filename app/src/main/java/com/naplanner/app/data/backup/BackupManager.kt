@@ -132,12 +132,12 @@ private fun JSONObject.toTask(): TaskEntity = TaskEntity(
     id = optLong("id"), title = optString("title"), description = optString("description"),
     categoryId = if (has("categoryId") && !isNull("categoryId")) optLong("categoryId") else null,
     colorHex = optString("colorHex"),
-    priority = enumValueOfSafe(optString("priority")) ?: com.naplanner.app.domain.model.Priority.MEDIUM,
-    status = enumValueOfSafe(optString("status")) ?: com.naplanner.app.domain.model.TaskStatus.ACTIVE,
+    priority = priorityOf(optString("priority")),
+    status = taskStatusOf(optString("status")),
     isRecurring = optBoolean("isRecurring"),
-    recurrence = enumValueOfSafe(optString("recurrence")) ?: com.naplanner.app.domain.model.RecurrenceType.NONE,
+    recurrence = recurrenceOf(optString("recurrence")),
     recurrenceInterval = optInt("recurrenceInterval", 1),
-    recurrenceUnit = enumValueOfSafe(optString("recurrenceUnit")) ?: com.naplanner.app.domain.model.IntervalUnit.DAY,
+    recurrenceUnit = intervalUnitOf(optString("recurrenceUnit")),
     weeklyDaysCsv = optString("weeklyDaysCsv"),
     dayOfMonth = optInt("dayOfMonth", 1), monthOfYear = optInt("monthOfYear", 1),
     startMinutes = if (has("startMinutes") && !isNull("startMinutes") && !optString("startMinutes").isBlank()) optInt("startMinutes") else null,
@@ -158,7 +158,7 @@ private fun JSONObject.toOccurrence(): OccurrenceEntity = OccurrenceEntity(
     id = optLong("id"), taskId = optLong("taskId"), epochDay = optLong("epochDay"),
     startMinutes = if (has("startMinutes") && !isNull("startMinutes") && !optString("startMinutes").isBlank()) optInt("startMinutes") else null,
     endMinutes = if (has("endMinutes") && !isNull("endMinutes") && !optString("endMinutes").isBlank()) optInt("endMinutes") else null,
-    status = enumValueOfSafe(optString("status")) ?: com.naplanner.app.domain.model.OccurrenceStatus.PENDING,
+    status = occurrenceStatusOf(optString("status")),
     completedAt = if (has("completedAt") && !isNull("completedAt") && !optString("completedAt").isBlank()) optLong("completedAt") else null,
     actualMinutes = optInt("actualMinutes", 0)
 )
@@ -195,13 +195,13 @@ private fun GoalEntity.toJson(): JSONObject = JSONObject().apply {
 
 private fun JSONObject.toGoal(): GoalEntity = GoalEntity(
     id = optLong("id"), title = optString("title"), description = optString("description"),
-    type = enumValueOfSafe(optString("type")) ?: com.naplanner.app.domain.model.GoalType.LONG_TERM,
+    type = goalTypeOf(optString("type")),
     categoryId = if (has("categoryId") && !isNull("categoryId") && !optString("categoryId").isBlank()) optLong("categoryId") else null,
     autoCount = optBoolean("autoCount"),
     targetValue = optDouble("targetValue", 1.0), manualDelta = optDouble("manualDelta", 0.0),
     unit = optString("unit"),
     deadlineEpochDay = if (has("deadlineEpochDay") && !isNull("deadlineEpochDay") && !optString("deadlineEpochDay").isBlank()) optLong("deadlineEpochDay") else null,
-    status = enumValueOfSafe(optString("status")) ?: com.naplanner.app.domain.model.GoalStatus.ACTIVE,
+    status = goalStatusOf(optString("status")),
     createdAtEpochDay = optLong("createdAtEpochDay")
 )
 
@@ -250,9 +250,30 @@ private fun JSONObject.toHistory(): HistoryEntity = HistoryEntity(
     minutes = optInt("minutes"), updatedAt = optLong("updatedAt")
 )
 
-private inline fun <reified T : Enum<T>> enumValueOfSafe(name: String): T? =
-    try {
-        enumValues<T>().firstOrNull { it.name == name }
-    } catch (e: Exception) {
-        null
-    }
+private fun priorityOf(name: String): com.naplanner.app.domain.model.Priority =
+    com.naplanner.app.domain.model.Priority.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.Priority.MEDIUM
+
+private fun taskStatusOf(name: String): com.naplanner.app.domain.model.TaskStatus =
+    com.naplanner.app.domain.model.TaskStatus.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.TaskStatus.ACTIVE
+
+private fun recurrenceOf(name: String): com.naplanner.app.domain.model.RecurrenceType =
+    com.naplanner.app.domain.model.RecurrenceType.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.RecurrenceType.NONE
+
+private fun intervalUnitOf(name: String): com.naplanner.app.domain.model.IntervalUnit =
+    com.naplanner.app.domain.model.IntervalUnit.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.IntervalUnit.DAY
+
+private fun occurrenceStatusOf(name: String): com.naplanner.app.domain.model.OccurrenceStatus =
+    com.naplanner.app.domain.model.OccurrenceStatus.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.OccurrenceStatus.PENDING
+
+private fun goalTypeOf(name: String): com.naplanner.app.domain.model.GoalType =
+    com.naplanner.app.domain.model.GoalType.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.GoalType.LONG_TERM
+
+private fun goalStatusOf(name: String): com.naplanner.app.domain.model.GoalStatus =
+    com.naplanner.app.domain.model.GoalStatus.values().firstOrNull { it.name == name }
+        ?: com.naplanner.app.domain.model.GoalStatus.ACTIVE

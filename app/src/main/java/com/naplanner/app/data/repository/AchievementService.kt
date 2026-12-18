@@ -22,7 +22,7 @@ class AchievementService(private val taskDao: TaskDao, private val metaDao: Meta
         val streaks = StreakCalculator.compute(taskDao.completedDaysList(), today)
         val rows = taskDao.dayCountRows(0L, today)
 
-        fun unlock(key: String, condition: Boolean) {
+        suspend fun unlock(key: String, condition: Boolean) {
             if (condition && !unlocked.contains(key)) {
                 metaDao.upsertAchievement(
                     com.naplanner.app.data.local.entity.AchievementEntity(key = key, unlockedAt = System.currentTimeMillis())
