@@ -30,6 +30,10 @@ class MonthlyReportCalculatorTest {
         month: Int,
         occurrences: List<Occurrence>,
         focus: Map<Long, Int> = emptyMap(),
+        categories: List<CategoryMonthStat> = listOf(
+            CategoryMonthStat(1L, "Study", "#2563EB", 5, 120),
+            CategoryMonthStat(2L, "Work", "#475569", 3, 60)
+        ),
         prevRate: Float? = null,
         today: Long? = null
     ): MonthReport {
@@ -39,10 +43,7 @@ class MonthlyReportCalculatorTest {
             year = year, month = month,
             occurrences = occurrences,
             focusMinutesByDay = focus,
-            categoryStats = listOf(
-                CategoryMonthStat(1L, "Study", "#2563EB", 5, 120),
-                CategoryMonthStat(2L, "Work", "#475569", 3, 60)
-            ),
+            categoryStats = categories,
             completedDays = occurrences.filter { it.status == OccurrenceStatus.COMPLETED }.map { it.epochDay },
             goalsAchieved = 2, weeklyGoalsAchieved = 1,
             previousMonthRate = prevRate,
@@ -160,7 +161,7 @@ class MonthlyReportCalculatorTest {
 
     @Test
     fun `empty month produces zeros and no insights`() {
-        val r = report(2026, 3, emptyList())
+        val r = report(2026, 3, emptyList(), categories = emptyList())
         assertEquals(0, r.totalTasks)
         assertEquals(0f, r.completionRate, 0f)
         assertEquals(0, r.focusMinutes)

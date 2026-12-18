@@ -118,7 +118,11 @@ object MonthlyReportCalculator {
 
         // Streak over the full completion history restricted to <= month end.
         val cappedDays = completedDays.filter { it <= to }
-        val streak = StreakCalculator.compute(cappedDays, monthEndAsToday)
+        // The month report anchors the "current" run at the month's last
+        // completed day — the streak as it stood at the end of the month's
+        // activity — not at the calendar month end.
+        val streakAnchor = cappedDays.maxOrNull() ?: monthEndAsToday
+        val streak = StreakCalculator.compute(cappedDays, streakAnchor)
 
         // ===== Insights (only where data supports them) =====
         val eligible = (from..to).mapNotNull { day ->

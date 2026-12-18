@@ -22,11 +22,9 @@ import java.time.LocalDate
 /** Pure CSV escaping logic, shared with the unit tests. */
 object CsvEscaper {
     fun escape(v: Any?): String {
-        val s = when (v) {
-            null -> ""
-            is Boolean -> if (v) "1" else "0"
-            else -> v.toString()
-        }
+        // Values pass through verbatim (booleans as true/false); only the
+        // RFC 4180 quoting rules are applied so Arabic text stays intact.
+        val s = v?.toString() ?: ""
         return "\"" + s.replace("\"", "\"\"") + "\""
     }
 
