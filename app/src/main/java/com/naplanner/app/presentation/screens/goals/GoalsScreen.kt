@@ -1,22 +1,41 @@
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.naplanner.app.presentation.screens.goals
 
+import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Delete
+import androidx.compose.material.icons.rounded.Edit
+import androidx.compose.material.icons.rounded.EmojiEvents
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
@@ -29,27 +48,109 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.viewmodel.initializer
+import androidx.lifecycle.viewmodel.viewModelFactory
+import androidx.lifecycle.viewModelScope
 import com.naplanner.app.R
+import com.naplanner.app.data.repository.MetaRepository
+import com.naplanner.app.data.repository.TasksRepository
 import com.naplanner.app.di.AppContainer
+import com.naplanner.app.domain.model.Category
 import com.naplanner.app.domain.model.Goal
+import com.naplanner.app.domain.model.GoalStatus
 import com.naplanner.app.domain.model.GoalType
 import com.naplanner.app.domain.util.DateUtils
+import com.naplanner.app.presentation.components.ConfirmDialog
+import com.naplanner.app.presentation.components.DatePickerField
 import com.naplanner.app.presentation.components.EmptyState
+import com.naplanner.app.presentation.components.categoryDisplayName
+import com.naplanner.app.presentation.components.hexColor
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.Locale
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class GoalsViewModel(
+    private val metaRepo: MetaRepository,
+    private val tasksRepo: TasksRepository
+) : ViewModel() {
+
+    data class GoalUi(val goal: Goal, val current: Double)
+
+    val uiState = combine(
+        metaRepo.observeGoals(),
+        metaRepo.observeCategories(),
+        tasksRepo.observeTotalCompleted()
+    ) { goals, categories, _ -> goals to categories }
+        .flatMapLatest { (goals, categories) ->
+            flow {
+                val uis = goals.map { goal ->
+                    val auto = if (goal.autoCount && goal.categoryId != null) {
+                        tasksRepo.completedInCategorySince(goal.categoryId!!, goal.createdAtEpochDay)
+                    } else 0
+                    GoalUi(goal, auto + goal.manualDelta)
+                }
+                emit(uis to categories)
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList<Pair<List<GoalUi>, List<Category>>>())
+
+    fun save(goal: Goal) {
+        viewModelScope.launch { metaRepo.saveGoal(goal) }
+    }
+
+    fun delete(id: Long) {
+        viewModelScope.launch { metaRepo.deleteGoal(id) }
+    }
+
+    fun increment(id: Long) {
+        viewModelScope.launch {
+            val pair = uiState.value.first
+            val ui = pair.firstOrNull { it.goal.id == id } ?: return@launch
+            save(ui.goal.copy(manualDelta = ui.goal.manualDelta + 1))
+        }
+    }
+
+    fun markAchieved(id: Long) {
+        viewModelScope.launch {
+            val pair = uiState.value.first
+            val ui = pair.firstOrNull { it.goal.id == id } ?: return@launch
+            if (ui.current >= ui.goal.targetValue && ui.goal.status != GoalStatus.ACHIEVED) {
+                save(ui.goal.copy(status = GoalStatus.ACHIEVED))
+            }
+        }
+    }
+}
 
 @Composable
 fun GoalsScreen(container: AppContainer) {
-    val goals by container.metaRepository.observeGoals().collectAsStateWithLifecycle(initialValue = emptyList())
+    val vm: GoalsViewModel = viewModel(
+        factory = viewModelFactory {
+            initializer { GoalsViewModel(container.metaRepository, container.tasksRepository) }
+        }
+    )
+    val state by vm.uiState.collectAsStateWithLifecycle()
+    val (goalUis, categories) = state
+    val context = LocalContext.current
     val scope = rememberCoroutineScope()
+
     var showAdd by remember { mutableStateOf(false) }
-    var title by remember { mutableStateOf("") }
-    var target by remember { mutableStateOf("") }
-    var unit by remember { mutableStateOf("") }
-    var type by remember { mutableStateOf(GoalType.LONG_TERM) }
+    var editGoal by remember { mutableStateOf<Goal?>(null) }
+    var deleteGoal by remember { mutableStateOf<Goal?>(null) }
+    var celebrated by remember { mutableStateOf<Goal?>(null) }
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.goals_title)) }) },
@@ -66,7 +167,7 @@ fun GoalsScreen(container: AppContainer) {
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            if (goals.isEmpty()) {
+            if (goalUis.isEmpty()) {
                 item {
                     EmptyState(
                         icon = Icons.Rounded.Flag,
@@ -75,87 +176,173 @@ fun GoalsScreen(container: AppContainer) {
                     )
                 }
             } else {
-                items(goals, key = { it.id }) { goal ->
-                    GoalCard(goal)
+                items(goalUis, key = { it.goal.id }) { ui ->
+                    GoalCard(
+                        ui = ui,
+                        categories = categories,
+                        onEdit = { editGoal = ui.goal },
+                        onDelete = { deleteGoal = ui.goal },
+                        onIncrement = {
+                            vm.increment(ui.goal.id)
+                            if (ui.current + 1 >= ui.goal.targetValue && ui.goal.status != GoalStatus.ACHIEVED) {
+                                celebrated = ui.goal
+                                vm.markAchieved(ui.goal.id)
+                            }
+                        },
+                        onMarkAchieved = { vm.markAchieved(ui.goal.id) }
+                    )
                 }
             }
         }
     }
 
-    if (showAdd) {
+    // Add / edit dialog
+    if (showAdd || editGoal != null) {
+        GoalDialog(
+            initial = editGoal,
+            categories = categories,
+            onDismiss = {
+                showAdd = false
+                editGoal = null
+            },
+            onSave = { goal ->
+                vm.save(goal)
+                showAdd = false
+                editGoal = null
+            }
+        )
+    }
+
+    deleteGoal?.let { goal ->
+        ConfirmDialog(
+            title = stringResource(R.string.delete),
+            message = stringResource(R.string.delete_goal_confirm),
+            confirmLabel = stringResource(R.string.delete),
+            onConfirm = {
+                vm.delete(goal.id)
+                deleteGoal = null
+                Toast.makeText(context, R.string.goal_deleted, Toast.LENGTH_SHORT).show()
+            },
+            onDismiss = { deleteGoal = null }
+        )
+    }
+
+    celebrated?.let { goal ->
         AlertDialog(
-            onDismissRequest = { showAdd = false },
-            title = { Text(stringResource(R.string.add_goal)) },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(
-                        value = title,
-                        onValueChange = { title = it },
-                        label = { Text(stringResource(R.string.goal_title_label)) },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = target,
-                        onValueChange = { target = it.filter { c -> c.isDigit() } },
-                        label = { Text(stringResource(R.string.goal_target)) },
-                        singleLine = true
-                    )
-                    OutlinedTextField(
-                        value = unit,
-                        onValueChange = { unit = it },
-                        label = { Text(stringResource(R.string.goal_unit_hint)) },
-                        singleLine = true
-                    )
-                }
-            },
+            onDismissRequest = { celebrated = null },
+            title = { Text(stringResource(R.string.goal_achieved)) },
+            text = { Text(stringResource(R.string.congrats_goal, goal.title)) },
             confirmButton = {
-                TextButton(onClick = {
-                    val targetVal = target.toDoubleOrNull() ?: 1.0
-                    if (title.isNotBlank()) {
-                        scope.launch {
-                            container.metaRepository.saveGoal(
-                                Goal(
-                                    title = title.trim(),
-                                    type = type,
-                                    targetValue = targetVal,
-                                    unit = unit.trim(),
-                                    createdAtEpochDay = DateUtils.todayEpochDay()
-                                )
-                            )
-                        }
-                        showAdd = false
-                        title = ""; target = ""; unit = ""
-                    }
-                }) { Text(stringResource(R.string.save)) }
-            },
-            dismissButton = { TextButton(onClick = { showAdd = false }) { Text(stringResource(R.string.cancel)) } }
+                TextButton(onClick = { celebrated = null }) { Text(stringResource(R.string.ok)) }
+            }
         )
     }
 }
 
 @Composable
-private fun GoalCard(goal: Goal) {
-    val progress = if (goal.targetValue <= 0.0) 0f else (goal.manualDelta / goal.targetValue).toFloat().coerceIn(0f, 1f)
-    Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)) {
+private fun GoalCard(
+    ui: GoalsViewModel.GoalUi,
+    categories: List<Category>,
+    onEdit: () -> Unit,
+    onDelete: () -> Unit,
+    onIncrement: () -> Unit,
+    onMarkAchieved: () -> Unit
+) {
+    val goal = ui.goal
+    val progress = if (goal.targetValue <= 0.0) 0f
+    else (ui.current / goal.targetValue).toFloat().coerceIn(0f, 1f)
+    val achieved = goal.status == GoalStatus.ACHIEVED || ui.current >= goal.targetValue
+    val daysLeft = goal.deadlineEpochDay?.let { (it - DateUtils.todayEpochDay()).toInt() }
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = if (achieved) MaterialTheme.colorScheme.primaryContainer
+        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+    ) {
         Column(Modifier.fillMaxWidth().padding(16.dp)) {
-            Row {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(
+                    Icons.Rounded.EmojiEvents,
+                    contentDescription = null,
+                    tint = if (achieved) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+                )
+                Spacer(Modifier.padding(2.dp))
                 Text(goal.title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                IconButton(onClick = onEdit) {
+                    Icon(
+                        Icons.Rounded.Edit,
+                        contentDescription = stringResource(R.string.edit)
+                    )
+                }
+                IconButton(onClick = onDelete) {
+                    Icon(
+                        Icons.Rounded.Delete,
+                        contentDescription = stringResource(R.string.delete),
+                        tint = MaterialTheme.colorScheme.error
+                    )
+                }
+            }
+            Spacer(Modifier.height(6.dp))
+            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            Spacer(Modifier.height(6.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(
+                        R.string.goal_progress_fmt,
+                        trimDouble(ui.current),
+                        trimDouble(goal.targetValue)
+                    ) + if (goal.unit.isNotBlank()) " " + goal.unit else "",
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f)
+                )
                 Text(goalTypeLabel(goal.type), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
             }
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp))
-            Text(
-                stringResource(
-                    R.string.goal_progress_fmt,
-                    trimDouble(goal.manualDelta), trimDouble(goal.targetValue)
-                ) + if (goal.unit.isNotBlank()) " " + goal.unit else "",
-                style = MaterialTheme.typography.bodyMedium
-            )
+            goal.categoryId?.let { catId ->
+                categories.firstOrNull { it.id == catId }?.let { cat ->
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+                        androidx.compose.foundation.layout.Box(
+                            Modifier
+                                .size(10.dp)
+                                .background(hexColor(cat.colorHex), CircleShape)
+                        )
+                        Spacer(Modifier.padding(2.dp))
+                        Text(
+                            categoryDisplayName(cat) + (if (goal.autoCount) " · " + stringResource(R.string.auto_track) else ""),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+            }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (daysLeft != null) {
+                    Text(
+                        stringResource(R.string.days_left, daysLeft),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                } else {
+                    Text(
+                        goalStatusLabel(goal.status),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+                if (!goal.autoCount && !achieved) {
+                    Button(onClick = onIncrement) {
+                        Text(stringResource(R.string.increment))
+                    }
+                }
+            }
         }
     }
 }
 
 private fun trimDouble(d: Double): String =
-    if (d == d.toLong().toDouble()) d.toLong().toString() else String.format(java.util.Locale.ROOT, "%.1f", d)
+    if (d == d.toLong().toDouble()) d.toLong().toString()
+    else String.format(Locale.ROOT, "%.1f", d)
 
 @Composable
 private fun goalTypeLabel(t: GoalType): String = stringResource(
@@ -167,3 +354,133 @@ private fun goalTypeLabel(t: GoalType): String = stringResource(
         GoalType.LONG_TERM -> R.string.type_long_term
     }
 )
+
+@Composable
+private fun goalStatusLabel(s: GoalStatus): String = stringResource(
+    when (s) {
+        GoalStatus.ACTIVE -> R.string.goal_active
+        GoalStatus.ACHIEVED -> R.string.goal_achieved_status
+        GoalStatus.PAUSED -> R.string.goal_paused
+    }
+)
+
+@Composable
+private fun GoalDialog(
+    initial: Goal?,
+    categories: List<Category>,
+    onDismiss: () -> Unit,
+    onSave: (Goal) -> Unit
+) {
+    var title by remember { mutableStateOf(initial?.title ?: "") }
+    var target by remember { mutableStateOf(initial?.targetValue?.let { trimDouble(it) } ?: "") }
+    var unit by remember { mutableStateOf(initial?.unit ?: "") }
+    var type by remember { mutableStateOf(initial?.type ?: GoalType.LONG_TERM) }
+    var deadline by remember { mutableStateOf(initial?.deadlineEpochDay ?: DateUtils.todayEpochDay() + 365) }
+    var hasDeadline by remember { mutableStateOf(initial?.deadlineEpochDay != null) }
+    var categoryId by remember { mutableStateOf<Long?>(initial?.categoryId) }
+    var autoCount by remember { mutableStateOf(initial?.autoCount ?: (initial?.categoryId != null)) }
+    var catMenu by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(if (initial == null) R.string.add_goal else R.string.edit)) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = { title = it },
+                    label = { Text(stringResource(R.string.goal_title_label)) },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = target,
+                    onValueChange = { t -> target = t.filter { c -> c.isDigit() } },
+                    label = { Text(stringResource(R.string.goal_target)) },
+                    singleLine = true
+                )
+                OutlinedTextField(
+                    value = unit,
+                    onValueChange = { unit = it },
+                    label = { Text(stringResource(R.string.goal_unit_hint)) },
+                    singleLine = true
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    listOf(
+                        GoalType.DAILY to R.string.type_daily,
+                        GoalType.WEEKLY to R.string.type_weekly,
+                        GoalType.MONTHLY to R.string.type_monthly,
+                        GoalType.YEARLY to R.string.type_yearly,
+                        GoalType.LONG_TERM to R.string.type_long_term
+                    ).forEach { (t, label) ->
+                        androidx.compose.material3.FilterChip(
+                            selected = type == t,
+                            onClick = { type = t },
+                            label = { Text(stringResource(label)) }
+                        )
+                    }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = hasDeadline, onCheckedChange = { hasDeadline = it })
+                    Text(stringResource(R.string.goal_deadline))
+                }
+                if (hasDeadline) {
+                    DatePickerField(
+                        label = stringResource(R.string.goal_deadline),
+                        epochDay = deadline,
+                        onChange = { deadline = it }
+                    )
+                }
+                // Category link
+                OutlinedButton(onClick = { catMenu = true }, modifier = Modifier.fillMaxWidth()) {
+                    Text(
+                        categoryId?.let { id ->
+                            categories.firstOrNull { it.id == id }?.let { stringResource(R.string.goal_category) + ": " + categoryDisplayName(it) }
+                        } ?: stringResource(R.string.goal_category)
+                    )
+                }
+                DropdownMenu(expanded = catMenu, onDismissRequest = { catMenu = false }) {
+                    categories.forEach { cat ->
+                        DropdownMenuItem(
+                            text = { Text(categoryDisplayName(cat)) },
+                            onClick = {
+                                categoryId = cat.id
+                                autoCount = true
+                                catMenu = false
+                            }
+                        )
+                    }
+                }
+                Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                    Checkbox(checked = autoCount, onCheckedChange = { autoCount = it })
+                    Text(stringResource(R.string.auto_track))
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(
+                onClick = {
+                    val targetVal = target.toDoubleOrNull() ?: 1.0
+                    if (title.isNotBlank()) {
+                        onSave(
+                            Goal(
+                                id = initial?.id ?: 0L,
+                                title = title.trim(),
+                                type = type,
+                                categoryId = if (autoCount) categoryId else null,
+                                autoCount = autoCount,
+                                targetValue = targetVal,
+                                manualDelta = initial?.manualDelta ?: 0.0,
+                                unit = unit.trim(),
+                                deadlineEpochDay = if (hasDeadline) deadline else null,
+                                status = initial?.status ?: GoalStatus.ACTIVE,
+                                createdAtEpochDay = initial?.createdAtEpochDay ?: DateUtils.todayEpochDay()
+                            )
+                        )
+                    }
+                }
+            ) { Text(stringResource(R.string.save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.cancel)) } }
+    )
+}
