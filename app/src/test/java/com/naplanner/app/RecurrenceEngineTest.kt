@@ -76,7 +76,7 @@ class RecurrenceEngineTest {
     fun `monthly day 31 clamps to February length`() {
         val anchor = LocalDate.of(2026, 1, 1)
         val task = recurringTask(RecurrenceType.MONTHLY, anchor, dayOfMonth = 31)
-        val dates = RecurrenceEngine.datesFor(task, anchor.toEpochDay(), anchor.toEpochDay() + 60)
+        val dates = RecurrenceEngine.datesFor(task, anchor.toEpochDay(), anchor.toEpochDay() + 100)
         val localDates = dates.map { LocalDate.ofEpochDay(it) }
         assertTrue(localDates.contains(LocalDate.of(2026, 1, 31)))
         assertTrue(localDates.contains(LocalDate.of(2026, 2, 28)))  // 2026 is not a leap year
