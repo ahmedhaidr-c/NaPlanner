@@ -57,6 +57,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -105,18 +106,25 @@ class MonthlyReportViewModel(
     private fun initialYear() = YearMonth.now().year
     private fun initialMonth() = YearMonth.now().monthValue
 
+    /** Guards against races: a slow refresh for an old month never
+     * overwrites a newer one (month navigation + saveReflection). */
+    private var seq = 0L
+
     init {
         refresh()
     }
 
     fun refresh() {
+        val my = ++seq
         viewModelScope.launch {
             val s = state.value
             val months = repo.monthsWithData()
             state.value = s.copy(loading = true)
             val report = repo.monthReport(s.year, s.month)
             val reflection = repo.reflection(s.year, s.month)
-            state.value = UiState(s.year, s.month, report, reflection, months, loading = false)
+            if (seq == my) {
+                state.value = UiState(s.year, s.month, report, reflection, months, loading = false)
+            }
         }
     }
 
@@ -152,7 +160,14 @@ class MonthlyReportViewModel(
                     nextMonthGoals = nextGoals
                 )
             )
-            state.value = s.copy(reflection = repo.reflection(s.year, s.month))
+            // Copy from the CURRENT state so a concurrent month navigation is
+            // not overwritten by the stale year/month captured above.
+            val now = state.value
+            val saved = repo.reflection(s.year, s.month)
+            state.value = now.copy(
+                reflection = if (now.year == s.year && now.month == s.month) saved
+                             else now.reflection
+            )
             onDone()
         }
     }
@@ -550,8 +565,7 @@ private fun ChartsSection(report: MonthReport, month: Int) {
                     stringResource(
                         R.string.heatmap_day_detail,
                         DateUtils.formatShortDate(day, Locale.getDefault()),
-                        (rate * 100).toInt(),
-                        0
+                        (rate * 100).toInt()
                     ) + if (rate >= 0.8f) " ✅" else "",
                     modifier = Modifier.padding(12.dp),
                     style = MaterialTheme.typography.bodyMedium
@@ -592,13 +606,21 @@ private fun InsightsSection(report: MonthReport) {
             ins.topCategoryByFocus?.let { add(stringResource(R.string.report_insight_top_category_focus, it)) }
             ins.goalTargetDays?.let { add(stringResource(R.string.report_insight_goal_days, it)) }
             ins.vsPreviousMonthDelta?.let { delta ->
-                val formatted = kotlin.math.abs(delta).let { "%.1f".format(it) }
+                val formatted = kotlin.math.abs(delta).let { "%.1f".format(java.util.Locale.ROOT, it) }
+                val prevLabel = java.time.YearMonth.of(report.year, report.month).minusMonths(1)
+                val prevName = DateUtils.formatMonthYear(prevLabel.year, prevLabel.monthValue, Locale.getDefault())
                 add(
-                    if (delta >= 0) stringResource(R.string.report_delta_better, formatted, "")
-                    else stringResource(R.string.report_delta_worse, formatted, "")
+                    if (delta >= 0) stringResource(R.string.report_delta_better, formatted, prevName)
+                    else stringResource(R.string.report_delta_worse, formatted, prevName)
                 )
             }
-            ins.topFailureReason?.let { add(stringResource(R.string.report_insight_top_reason, it)) }
+            ins.topFailureReason?.let { key ->
+                // The calculator reports the failure-reason INDEX; show the
+                // localized label, never the raw number.
+                val reasons = stringArrayResource(R.array.failure_reasons)
+                val label = key.toIntOrNull()?.let { reasons.getOrNull(it) } ?: key
+                add(stringResource(R.string.report_insight_top_reason, label))
+            }
         }
         if (rows.isEmpty()) {
             Text(

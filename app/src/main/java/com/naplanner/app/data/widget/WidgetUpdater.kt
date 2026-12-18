@@ -47,6 +47,24 @@ class WidgetUpdater(private val context: Context) {
         }
     }
 
+    /** Updates only the focus-timer widget (called every second by the service). */
+    suspend fun updateFocusWidget() {
+        updateOnly(FocusTimerWidget())
+    }
+
+    /** Updates a single widget class — cheap for the every-second focus tick. */
+    private suspend fun updateOnly(widget: androidx.glance.appwidget.GlanceAppWidget) {
+        try {
+            manager.getGlanceIds(widget.javaClass).forEach { id ->
+                try {
+                    widget.update(context, id)
+                } catch (_: Exception) {
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
     suspend fun hasAnyWidget(): Boolean = try {
         widgets.any { widget ->
             manager.getGlanceIds(widget.javaClass).isNotEmpty()

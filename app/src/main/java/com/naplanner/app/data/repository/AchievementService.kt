@@ -11,7 +11,11 @@ import java.time.LocalDate
  * Evaluates achievement rules against real data and persists newly unlocked
  * keys. Returns the keys unlocked by THIS evaluation so callers can notify.
  */
-class AchievementService(private val taskDao: TaskDao, private val metaDao: MetaDao) {
+class AchievementService(
+    private val taskDao: TaskDao,
+    private val metaDao: MetaDao,
+    private val weekStartKey: suspend () -> String = { "sat" }
+) {
 
     suspend fun evaluate(): List<String> {
         val today = DateUtils.todayEpochDay()
@@ -38,7 +42,16 @@ class AchievementService(private val taskDao: TaskDao, private val metaDao: Meta
         unlock(AchievementKeys.STREAK_30, streaks.longest >= 30)
         unlock(AchievementKeys.PERFECT_DAY, rows.any { it.due >= 5 && it.completed == it.due })
 
-        val weekChampion = rows.groupBy { it.epochDay / 7L }.values.any { week ->
+        // Group rows into REAL weeks (starting at the user's week-start day)
+        // instead of arbitrary 7-day chunks from the epoch (which began on a
+        // Thursday and ignored the weekStart setting).
+        val ws = DateUtils.weekStartDow(weekStartKey())
+        fun weekStartOf(epochDay: Long): Long {
+            var d = LocalDate.ofEpochDay(epochDay)
+            while (d.dayOfWeek != ws) d = d.minusDays(1)
+            return d.toEpochDay()
+        }
+        val weekChampion = rows.groupBy { weekStartOf(it.epochDay) }.values.any { week ->
             val completed = week.sumOf { it.completed }
             val due = week.sumOf { it.due }
             due >= 10 && completed >= 10 && completed.toFloat() / due >= 0.9f

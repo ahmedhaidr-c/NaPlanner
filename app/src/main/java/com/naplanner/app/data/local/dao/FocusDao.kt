@@ -25,11 +25,11 @@ interface FocusDao {
     @Query("SELECT * FROM focus_sessions WHERE status = 'RUNNING' LIMIT 1")
     suspend fun runningSession(): FocusSessionEntity?
 
-    @Query("SELECT * FROM focus_sessions WHERE status = 'RUNNING' LIMIT 1")
-    fun observeRunningSession(): Flow<FocusSessionEntity?>
-
     @Query("SELECT * FROM focus_sessions WHERE status IN ('RUNNING','PAUSED') ORDER BY startedAt DESC LIMIT 1")
     suspend fun activeSession(): FocusSessionEntity?
+
+    @Query("SELECT * FROM focus_sessions WHERE status IN ('RUNNING','PAUSED') ORDER BY startedAt DESC LIMIT 1")
+    fun observeActiveSession(): Flow<FocusSessionEntity?>
 
     @Query("SELECT * FROM focus_sessions ORDER BY startedAt DESC LIMIT 100")
     fun observeRecentSessions(): Flow<List<FocusSessionEntity>>

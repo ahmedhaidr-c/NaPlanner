@@ -123,6 +123,11 @@ class TasksViewModel(
     private val filter = MutableStateFlow(Filter.TODAY)
     private val categoryFilter = MutableStateFlow<Long?>(null)
 
+    // Single source of truth for the UI chips: survives rotation, so the
+    // chips can never desync from the data after a config change.
+    val filterState: androidx.coroutines.flow.StateFlow<Filter> = filter
+    val categoryFilterState: androidx.coroutines.flow.StateFlow<Long?> = categoryFilter
+
     val categories = metaRepo.observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
@@ -218,9 +223,9 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
 
-    var filter by remember { mutableStateOf(TasksViewModel.Filter.TODAY) }
+    val filter by vm.filterState.collectAsStateWithLifecycle()
     var categoryMenu by remember { mutableStateOf(false) }
-    var selectedCategory by remember { mutableStateOf<Long?>(null) }
+    val selectedCategory by vm.categoryFilterState.collectAsStateWithLifecycle()
 
     var lateConfirmOcc by remember { mutableStateOf<Occurrence?>(null) }
     var postponeOcc by remember { mutableStateOf<Occurrence?>(null) }
@@ -252,7 +257,6 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
                     FilterChip(
                         selected = filter == f,
                         onClick = {
-                            filter = f
                             vm.setFilter(f)
                         },
                         label = { Text(filterLabel(f)) }
@@ -278,7 +282,6 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
                         DropdownMenuItem(
                             text = { Text(stringResource(R.string.all_categories)) },
                             onClick = {
-                                selectedCategory = null
                                 vm.setCategoryFilter(null)
                                 categoryMenu = false
                             }
@@ -290,7 +293,6 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
                                     Box(Modifier.size(10.dp).background(hexColor(cat.colorHex), CircleShape))
                                 },
                                 onClick = {
-                                    selectedCategory = cat.id
                                     vm.setCategoryFilter(cat.id)
                                     categoryMenu = false
                                 }

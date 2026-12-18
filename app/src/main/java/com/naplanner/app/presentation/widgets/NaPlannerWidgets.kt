@@ -8,6 +8,9 @@ import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
 import androidx.glance.GlanceTheme
+import androidx.glance.action.ActionParameters
+import androidx.glance.action.actionParametersOf
+import androidx.glance.action.actionRunCallback
 import androidx.glance.action.actionStartActivity
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
@@ -72,26 +75,24 @@ internal object WidgetStateLoader {
         return runBlocking {
             val today = DateUtils.todayEpochDay()
             val dao = app.container.taskDao
-            val occs = dao.occurrencesBetween(today, today)
-                .filter { it.status != OccurrenceStatus.CANCELLED && it.status != OccurrenceStatus.POSTPONED }
-            val completed = occs.count { it.status == OccurrenceStatus.COMPLETED }
-            val tasks = dao.exportTasksAll().associateBy { it.id }
-            val rows = occs
-                .sortedBy { it.startMinutes ?: 24 * 60 }
-                .take(6)
-                .map { o ->
-                    WidgetTaskRow(
-                        occurrenceId = o.id,
-                        title = tasks[o.taskId]?.title ?: "",
-                        startMinutes = o.startMinutes,
-                        done = o.status == OccurrenceStatus.COMPLETED
-                    )
-                }
+            val rows = dao.occurrenceTitleRows(today, today)
+                .filter { it.status != "CANCELLED" && it.status != "POSTPONED" }
+            val completed = rows.count { it.status == "COMPLETED" }
             WidgetDayState(
                 completed = completed,
-                due = occs.size,
-                rate = if (occs.isEmpty()) 0f else completed.toFloat() / occs.size,
+                due = rows.size,
+                rate = if (rows.isEmpty()) 0f else completed.toFloat() / rows.size,
                 rows = rows
+                    .sortedBy { it.startMinutes ?: 24 * 60 }
+                    .take(6)
+                    .map { o ->
+                        WidgetTaskRow(
+                            occurrenceId = o.occurrenceId,
+                            title = o.title,
+                            startMinutes = o.startMinutes,
+                            done = o.status == "COMPLETED"
+                        )
+                    }
             )
         }
     }
@@ -222,11 +223,16 @@ class TodayTasksWidget : GlanceAppWidget() {
                                     Text(
                                         if (row.done) "✓" else "○",
                                         style = TextStyle(
-                                            color = ColorProvider(Color(0xFF2563EB)),
+                                            color = ColorProvider(Color(0xFF2563EB), Color(0xFF93C5FD)),
                                             fontWeight = FontWeight.Bold
                                         ),
                                         modifier = GlanceModifier.clickable(
-                                            actionStartActivity(MainActivity::class.java)
+                                            if (row.done) actionStartActivity(MainActivity::class.java)
+                                            else actionRunCallback<CompleteOccurrenceAction>(
+                                                parameters = actionParametersOf(
+                                                    occurrenceIdParamKey to row.occurrenceId
+                                                )
+                                            )
                                         )
                                     )
                                     Spacer(GlanceModifier.width(6.dp))
@@ -360,13 +366,15 @@ class WeeklyProgressWidget : GlanceAppWidget() {
                                         modifier = GlanceModifier
                                             .fillMaxWidth()
                                             .height((4 + 32 * dayRate.coerceIn(0f, 1f)).dp)
-                                            .background(Color(0xFF2563EB))
+                                            .background(
+                                                ColorProvider(Color(0xFF2563EB), Color(0xFF60A5FA))
+                                            )
                                     ) {}
                                 }
                             }
                         }
                         Spacer(GlanceModifier.height(6.dp))
-                        val best = series.maxByOrNull { it.second }
+                        val best = series.filter { it.second > 0f }.maxByOrNull { it.second }
                         Text(
                             context.getString(R.string.widget_best_day) + ": " +
                                 (best?.first?.let {
@@ -408,9 +416,39 @@ class WeeklyProgressWidgetReceiver : GlanceAppWidgetReceiver() {
 @Composable
 internal fun WidgetScaffold(content: @Composable () -> Unit) {
     Box(
-        modifier = GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(Color.White),
+        modifier = GlanceModifier.fillMaxSize().cornerRadius(16.dp).background(
+            // Day/night: a dark-themed launcher renders light text, which is
+            // unreadable on a hardcoded white background.
+            ColorProvider(Color(0xFFF8FAFC), Color(0xFF111A2C))
+        ),
         contentAlignment = Alignment.TopStart
     ) {
         content()
+    }
+}
+
+// ============================================================
+// Widget actions
+// ============================================================
+
+internal val occurrenceIdParamKey = ActionParameters.Key<Long>("occurrenceId")
+
+/** Completes a task occurrence straight from the Today's-tasks widget. */
+class CompleteOccurrenceAction : androidx.glance.action.ActionCallback {
+    override suspend fun onAction(
+        context: Context,
+        glanceId: GlanceId,
+        parameters: ActionParameters
+    ) {
+        val id = parameters[occurrenceIdParamKey] ?: return
+        val app = context.applicationContext as? NaPlannerApp ?: return
+        try {
+            // late = true: tapping ✓ on the widget is an explicit user intent,
+            // the same as confirming the "complete late?" dialog in the app.
+            app.container.tasksRepository.completeOccurrence(id, late = true)
+            app.container.widgetUpdater.updateAll()
+        } catch (_: Exception) {
+            // Never crash the widget process; the next refresh shows reality.
+        }
     }
 }

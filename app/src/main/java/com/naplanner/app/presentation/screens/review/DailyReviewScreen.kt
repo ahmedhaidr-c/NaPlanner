@@ -61,10 +61,14 @@ import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.ProductivityCalculator
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import java.util.Locale
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class ReviewViewModel(
     private val tasksRepo: TasksRepository,
     private val metaRepo: MetaRepository
@@ -73,7 +77,7 @@ class ReviewViewModel(
     data class Row(val task: Task, val occurrence: Occurrence, val category: Category?)
 
     data class UiState(
-        val today: Long = 0L,
+        val today: Long = com.naplanner.app.domain.util.DateUtils.todayEpochDay(),
         val incomplete: List<Row> = emptyList(),
         val completed: List<Row> = emptyList(),
         val postponed: List<Row> = emptyList(),
@@ -85,45 +89,57 @@ class ReviewViewModel(
         val loaded: Boolean = false
     )
 
-    val uiState = combine(
-        tasksRepo.observeOccurrences(DateUtils.todayEpochDay(), DateUtils.todayEpochDay()),
-        tasksRepo.observeTasks(),
-        metaRepo.observeCategories(),
-        metaRepo.observeReviews()
-    ) { occs, tasks, categories, reviews ->
-        val today = DateUtils.todayEpochDay()
-        val nowMin = DateUtils.nowMinutes()
-        val taskById = tasks.associateBy { it.id }
-        val catById = categories.associateBy { it.id }
-        fun rowOf(o: Occurrence): Row? =
-            taskById[o.taskId]?.let { t -> Row(t, o, t.categoryId?.let { catById[it] }) }
-
-        val all = occs.mapNotNull { rowOf(it) }
-        val incomplete = all.filter {
-            it.occurrence.status == OccurrenceStatus.PENDING || it.occurrence.status == OccurrenceStatus.MISSED
+    // Re-emits when the calendar day changes so the "today" window is never
+    // frozen at ViewModel creation (a screen left open across midnight must
+    // not show — and save! — yesterday's data under today's title).
+    private val dayTick = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(DateUtils.todayEpochDay())
+            kotlinx.coroutines.delay(30 * 60_000L)
         }
-        val completed = all.filter { it.occurrence.status == OccurrenceStatus.COMPLETED }
-        val postponed = all.filter { it.occurrence.status == OccurrenceStatus.POSTPONED }
-        val stats = ProductivityCalculator.dayStats(occs, today, today, nowMin)
-        val plannedMinutes = all.filter { it.occurrence.status != OccurrenceStatus.CANCELLED && it.occurrence.status != OccurrenceStatus.POSTPONED }
-            .sumOf { row ->
-                val s = row.occurrence.startMinutes
-                val e = row.occurrence.endMinutes
-                if (s != null && e != null) e - s else row.task.estimatedMinutes
+    }
+
+    val uiState = dayTick.distinctUntilChanged().flatMapLatest { day ->
+        combine(
+            tasksRepo.observeOccurrences(day, day),
+            tasksRepo.observeTasks(),
+            metaRepo.observeCategories(),
+            metaRepo.observeReviews()
+        ) { occs, tasks, categories, reviews ->
+            val today = day
+            val nowMin = DateUtils.nowMinutes()
+            val taskById = tasks.associateBy { it.id }
+            val catById = categories.associateBy { it.id }
+            fun rowOf(o: Occurrence): Row? =
+                taskById[o.taskId]?.let { t -> Row(t, o, t.categoryId?.let { catById[it] }) }
+
+            val all = occs.mapNotNull { rowOf(it) }
+            val incomplete = all.filter {
+                it.occurrence.status == OccurrenceStatus.PENDING || it.occurrence.status == OccurrenceStatus.MISSED
             }
-        val actualMinutes = completed.sumOf { it.occurrence.actualMinutes }
-        UiState(
-            today = today,
-            incomplete = incomplete,
-            completed = completed,
-            postponed = postponed,
-            stats = stats,
-            plannedMinutes = plannedMinutes,
-            actualMinutes = actualMinutes,
-            savedReview = reviews.firstOrNull { it.epochDay == today },
-            history = reviews.filter { it.epochDay != today },
-            loaded = true
-        )
+            val completed = all.filter { it.occurrence.status == OccurrenceStatus.COMPLETED }
+            val postponed = all.filter { it.occurrence.status == OccurrenceStatus.POSTPONED }
+            val stats = ProductivityCalculator.dayStats(occs, today, today, nowMin)
+            val plannedMinutes = all.filter { it.occurrence.status != OccurrenceStatus.CANCELLED && it.occurrence.status != OccurrenceStatus.POSTPONED }
+                .sumOf { row ->
+                    val s = row.occurrence.startMinutes
+                    val e = row.occurrence.endMinutes
+                    if (s != null && e != null) e - s else row.task.estimatedMinutes
+                }
+            val actualMinutes = completed.sumOf { it.occurrence.actualMinutes }
+            UiState(
+                today = today,
+                incomplete = incomplete,
+                completed = completed,
+                postponed = postponed,
+                stats = stats,
+                plannedMinutes = plannedMinutes,
+                actualMinutes = actualMinutes,
+                savedReview = reviews.firstOrNull { it.epochDay == today },
+                history = reviews.filter { it.epochDay != today },
+                loaded = true
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun save(
@@ -299,7 +315,10 @@ fun DailyReviewScreen(container: AppContainer) {
                 item {
                     Text(stringResource(R.string.review_history), style = MaterialTheme.typography.titleMedium)
                 }
-                items(state.history.takeLast(30), key = { it.epochDay }) { review ->
+                // observeReviews returns DESC (newest first) — take the NEWEST
+                // 30, not the oldest (takeLast kept the oldest and dropped
+                // recent reviews from the history list).
+                items(state.history.take(30), key = { it.epochDay }) { review ->
                     Surface(
                         shape = RoundedCornerShape(14.dp),
                         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)

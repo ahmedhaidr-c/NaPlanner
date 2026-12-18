@@ -51,6 +51,9 @@ interface MetaDao {
     @Query("SELECT * FROM goals ORDER BY createdAtEpochDay DESC")
     fun observeGoals(): Flow<List<GoalEntity>>
 
+    @Query("UPDATE goals SET manualDelta = manualDelta + :delta WHERE id = :id")
+    suspend fun incrementGoalDelta(id: Long, delta: Double)
+
     @Query("SELECT * FROM goals WHERE id = :id")
     suspend fun goalById(id: Long): GoalEntity?
 

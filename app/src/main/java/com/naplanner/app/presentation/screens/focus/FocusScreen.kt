@@ -110,6 +110,15 @@ class FocusViewModel(
                 state.value = state.value.copy(completedPomodoros = c)
             }
         }
+        // Live DB observation: when the foreground service auto-completes a
+        // session (time is up) or auto-chains into the next break, the screen
+        // must reflect it immediately instead of ticking a stale snapshot.
+        viewModelScope.launch {
+            container.focusRepository.observeActiveSession().collect { session ->
+                val pauseStart = container.focusSettings.pauseStartedAt()
+                recompute(session, pauseStart)
+            }
+        }
         refresh()
     }
 
@@ -273,7 +282,7 @@ fun FocusScreen(container: AppContainer, onOpenSettings: () -> Unit, onOpenAnaly
                 )
                 if (state.taskEstimatedMinutes > 0) {
                     Text(
-                        stringResource(R.string.focus_estimated, "${state.taskEstimatedMinutes} min"),
+                        stringResource(R.string.focus_estimated, stringResource(R.string.focus_min_fmt, state.taskEstimatedMinutes)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -319,7 +328,7 @@ fun FocusScreen(container: AppContainer, onOpenSettings: () -> Unit, onOpenAnaly
                 if (state.taskEstimatedMinutes > 0) {
                     val remainingEst = (state.taskEstimatedMinutes - state.focusElapsed / 60000).coerceAtLeast(0)
                     Text(
-                        stringResource(R.string.focus_remaining_estimate, "${remainingEst} min"),
+                        stringResource(R.string.focus_remaining_estimate, stringResource(R.string.focus_min_fmt, remainingEst)),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -432,7 +441,7 @@ fun FocusScreen(container: AppContainer, onOpenSettings: () -> Unit, onOpenAnaly
         AlertDialog(
             onDismissRequest = { sessionDoneMillis = null },
             title = { Text(stringResource(R.string.focus_notif_done_title)) },
-            text = { Text(stringResource(R.string.focus_completed_toast, "${millis / 60000} min")) },
+            text = { Text(stringResource(R.string.focus_completed_toast, stringResource(R.string.focus_min_fmt, (millis / 60000).toInt()))) },
             confirmButton = {
                 TextButton(onClick = { sessionDoneMillis = null }) { Text(stringResource(R.string.ok)) }
             }
@@ -442,7 +451,7 @@ fun FocusScreen(container: AppContainer, onOpenSettings: () -> Unit, onOpenAnaly
 
 @Composable
 private fun StartSessionSection(vm: FocusViewModel, state: FocusViewModel.UiState) {
-    var customMinutes by remember { mutableStateOf(25) }
+    var customMinutes by remember(state.settings.focusMinutes) { mutableStateOf(state.settings.focusMinutes) }
     var sessionType by remember { mutableStateOf(FocusSessionType.POMODORO) }
     val haptic = LocalHapticFeedback.current
 

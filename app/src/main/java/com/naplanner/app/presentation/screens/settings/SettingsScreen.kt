@@ -47,6 +47,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -82,7 +83,15 @@ class SettingsViewModel(
     fun setTheme(mode: String) = launchIO { settings.setThemeMode(mode) }
     fun setLanguage(lang: String) = launchIO { settings.setLanguage(lang) }
     fun setUserName(name: String) = launchIO { settings.setUserName(name) }
-    fun setReminders(enabled: Boolean) = launchIO { settings.setRemindersEnabled(enabled) }
+    fun setReminders(enabled: Boolean) = launchIO {
+        settings.setRemindersEnabled(enabled)
+        if (!enabled) {
+            // Turning reminders off must also kill alarms armed earlier.
+            alarmScheduler.cancelTaskAlarms()
+        } else {
+            alarmScheduler.rescheduleAll()
+        }
+    }
     fun setDailyReport(enabled: Boolean) = launchIO {
         settings.setDailyReportEnabled(enabled)
         alarmScheduler.rescheduleAll()
@@ -118,8 +127,17 @@ class SettingsViewModel(
                     val dir = avatarDir()
                     dir.mkdirs()
                     val file = File(dir, "avatar.jpg")
+                    // Downsample while copying: a 12MP photo would otherwise
+                    // be stored and decoded full-size for a 56dp circle.
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    context.contentResolver.openInputStream(source)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 512)
+                    val opts = BitmapFactory.Options().apply { inSampleSize = sample }
                     context.contentResolver.openInputStream(source)?.use { input ->
-                        file.outputStream().use { output -> input.copyTo(output) }
+                        val bmp = BitmapFactory.decodeStream(input, null, opts)
+                        file.outputStream().use { output ->
+                            bmp?.compress(android.graphics.Bitmap.CompressFormat.JPEG, 88, output)
+                        }
                     } != null
                 } catch (e: Exception) {
                     false
@@ -156,12 +174,17 @@ fun SettingsScreen(container: AppContainer) {
     val scope = rememberCoroutineScope()
     var name by remember(settings.userName) { mutableStateOf(settings.userName) }
     var showImportConfirm by remember { mutableStateOf<Uri?>(null) }
+    // Re-request POST_NOTIFICATIONS when the user turns a notification
+    // feature ON — the first-run prompt may have been denied back then.
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { _ -> }
 
     val exportLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/json")
     ) { uri ->
         uri?.let { vm.exportTo(it) { ok ->
-            Toast.makeText(context, if (ok) R.string.export_done else R.string.import_failed, Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, if (ok) R.string.export_done else R.string.export_failed, Toast.LENGTH_SHORT).show()
         } }
     }
     val importLauncher = rememberLauncherForActivityResult(
@@ -196,9 +219,24 @@ fun SettingsScreen(container: AppContainer) {
                     Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                         Text(stringResource(R.string.profile_section), style = MaterialTheme.typography.titleMedium)
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            val avatarBitmap = remember(settings.avatarPath) {
-                                settings.avatarPath.takeIf { it.isNotBlank() && File(it).exists() }?.let {
-                                    BitmapFactory.decodeFile(it)
+                            // Off-main + downsampled decode: full-size camera
+                            // photos froze the composition (and risked OOM)
+                            // for a 56dp circle.
+                            val avatarBitmap by androidx.compose.runtime.produceState<android.graphics.Bitmap?>(
+                                initialValue = null,
+                                key1 = settings.avatarPath
+                            ) {
+                                value = withContext(Dispatchers.IO) {
+                                    settings.avatarPath.takeIf { it.isNotBlank() && File(it).exists() }?.let { p ->
+                                        try {
+                                            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                                            BitmapFactory.decodeFile(p, bounds)
+                                            val sample = maxOf(1, maxOf(bounds.outWidth, bounds.outHeight) / 256)
+                                            BitmapFactory.decodeFile(p, BitmapFactory.Options().apply { inSampleSize = sample })
+                                        } catch (e: Exception) {
+                                            null
+                                        }
+                                    }
                                 }
                             }
                             if (avatarBitmap != null) {
@@ -226,19 +264,25 @@ fun SettingsScreen(container: AppContainer) {
                                     PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
                                 )
                             }) {
-                                Text(stringResource(R.string.appearance_section))
+                                Text(stringResource(R.string.change_photo))
                             }
                         }
                         OutlinedTextField(
                             value = name,
-                            onValueChange = {
-                                name = it
-                                vm.setUserName(it)
-                            },
+                            onValueChange = { name = it },
+                            // Commit on focus-lost only: writing DataStore on
+                            // every keystroke re-emitted a stale userName that
+                            // reverted characters while typing.
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .onFocusChanged { st ->
+                                    if (!st.isFocused && name != settings.userName) {
+                                        vm.setUserName(name.trim())
+                                    }
+                                },
                             label = { Text(stringResource(R.string.your_name)) },
                             placeholder = { Text(stringResource(R.string.name_hint)) },
-                            singleLine = true,
-                            modifier = Modifier.fillMaxWidth()
+                            singleLine = true
                         )
                     }
                 }
@@ -285,12 +329,26 @@ fun SettingsScreen(container: AppContainer) {
                     SwitchRow(
                         title = stringResource(R.string.reminders_setting),
                         checked = settings.remindersEnabled,
-                        onChange = { vm.setReminders(it) }
+                        onChange = { enabled ->
+                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context, android.Manifest.permission.POST_NOTIFICATIONS
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            vm.setReminders(enabled)
+                        }
                     )
                     SwitchRow(
                         title = stringResource(R.string.daily_report_setting),
                         checked = settings.dailyReportEnabled,
-                        onChange = { vm.setDailyReport(it) }
+                        onChange = { enabled ->
+                            if (enabled && android.os.Build.VERSION.SDK_INT >= 33 &&
+                                androidx.core.content.ContextCompat.checkSelfPermission(
+                                    context, android.Manifest.permission.POST_NOTIFICATIONS
+                                ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+                            ) notifPermissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+                            vm.setDailyReport(enabled)
+                        }
                     )
                     SwitchRow(
                         title = stringResource(R.string.achievements_setting),

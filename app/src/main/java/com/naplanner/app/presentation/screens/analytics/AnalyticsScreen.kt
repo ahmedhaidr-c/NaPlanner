@@ -65,10 +65,12 @@ import com.naplanner.app.presentation.components.HeatmapCalendar
 import com.naplanner.app.presentation.components.StatCard
 import com.naplanner.app.presentation.components.hexColor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.DayOfWeek
@@ -146,6 +148,9 @@ class AnalyticsViewModel(
         tasksRepo.observeOccurrences(windowFrom, today).map { occs ->
             buildState(p, occs, today, nowMin, curFrom, curTo, prevFrom, prevTo)
         }
+        // The heatmap/week loops below run over hundreds of days of data —
+        // keep them OFF the main thread.
+        .flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun setPeriod(p: Period) {
@@ -189,7 +194,10 @@ class AnalyticsViewModel(
             }
             Period.WEEK -> {
                 val (ws, _) = DateUtils.weekRange(DateUtils.localDate(today), p.weekStart)
-                for (i in 0 until 7) {
+                // Draw only the days that have already passed — future days
+                // would always show a misleading 0% bar.
+                val elapsed = java.time.temporal.ChronoUnit.DAYS.between(ws, DateUtils.localDate(today)).toInt()
+                for (i in 0..elapsed) {
                     val day = ws.plusDays(i.toLong()).toEpochDay()
                     val stats = ProductivityCalculator.dayStats(occs, day, today, nowMin)
                     chartRates.add(stats.rate)
@@ -373,7 +381,7 @@ fun AnalyticsScreen(container: AppContainer) {
                                 color = MaterialTheme.colorScheme.onPrimaryContainer
                             )
                             Spacer(Modifier.height(6.dp))
-                            ComparisonChip(state.current.rate, state.previous.rate)
+                            ComparisonChip(state.current.rate, state.previous.rate, state.previous.due)
                             Spacer(Modifier.height(6.dp))
                             Text(
                                 stringResource(R.string.of_tasks, state.current.completed, state.current.due),
@@ -568,8 +576,10 @@ private fun chartTitle(period: AnalyticsViewModel.Period): String = when (period
 }
 
 @Composable
-private fun ComparisonChip(current: Float, previous: Float) {
-    val hasPrev = previous > 0f
+private fun ComparisonChip(current: Float, previous: Float, previousDue: Int = -1) {
+    // A 0% previous week with real data is a baseline, not "no data";
+    // only a week with zero DUE tasks is "no data".
+    val hasPrev = if (previousDue >= 0) previousDue > 0 else previous > 0f
     val delta = if (hasPrev) (current - previous) * 100f else 0f
     val label = when {
         !hasPrev -> stringResource(R.string.no_data)

@@ -66,7 +66,7 @@ class FocusRepository(
     suspend fun activeSession(): FocusSession? = dao.activeSession()?.toDomain()
 
     fun observeActiveSession(): Flow<FocusSession?> =
-        dao.observeRunningSession().map { it?.toDomain() }
+        dao.observeActiveSession().map { it?.toDomain() }
 
     fun observeSession(id: Long): Flow<FocusSession?> =
         dao.observeSession(id).map { it?.toDomain() }
@@ -99,9 +99,15 @@ class FocusRepository(
         return dao.sessionById(sessionId)?.toDomain()
     }
 
-    /** Ends the session. [completed]=true marks it COMPLETED, else CANCELLED. */
+    /** Ends the session. [completed]=true marks it COMPLETED, else CANCELLED.
+     * Idempotent: a session that is already finished is returned untouched so
+     * a double tap (or the service racing the UI) cannot increment the
+     * pomodoro counter twice or rewrite endedAt. */
     suspend fun finishSession(sessionId: Long, completed: Boolean): FocusSession? {
         val s = dao.sessionById(sessionId) ?: return null
+        if (s.status != FocusStatus.RUNNING && s.status != FocusStatus.PAUSED) {
+            return s.toDomain()
+        }
         val pauseStart = settingsStore?.pauseStartedAt()
         val now = System.currentTimeMillis()
         val updated = FocusEngine.finishValues(s.toDomain(), now, pauseStart, completed).toEntity()
@@ -218,8 +224,9 @@ class FocusRepository(
         startedAtEpochDay = startedAtEpochDay, startedAtMinuteOfDay = startedAtMinuteOfDay
     )
 
-    /** Formats epoch ms as a readable local time, e.g. "14:30". */
+    /** Formats epoch ms as a readable local time, e.g. "14:30".
+     * Locale.ROOT keeps Latin digits — matching FocusEngine.formatClock. */
     fun formatStartAt(millis: Long): String =
         Instant.ofEpochMilli(millis).atZone(ZoneId.systemDefault()).toLocalTime()
-            .let { String.format(java.util.Locale.getDefault(), "%02d:%02d", it.hour, it.minute) }
+            .let { String.format(java.util.Locale.ROOT, "%02d:%02d", it.hour, it.minute) }
 }

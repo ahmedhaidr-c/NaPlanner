@@ -135,15 +135,17 @@ fun FocusAnalyticsScreen(container: AppContainer, onBack: () -> Unit) {
             item {
                 SectionCard(stringResource(R.string.report_chart_focus)) {
                     AnimatedBarChart(
-                        values = stats.dailySeries.map { it.second / 8f }, // scale hours
+                        // dailySeries is in MINUTES; the chart wants 0..1
+                        // fractions — scale to an 8-hour day.
+                        values = stats.dailySeries.map { (it.second / 60f / 8f).coerceIn(0f, 1f) },
                         labels = stats.dailySeries.map { DateUtils.formatShortDate(it.first, java.util.Locale.getDefault()) }
                     )
                     Text(
-                        stringResource(
+                        stringResource(R.string.focus_total) + ": " + stringResource(
                             R.string.focus_time_fmt,
                             (stats.totalFocusMillis / 3_600_000L).toInt(),
                             ((stats.totalFocusMillis % 3_600_000L) / 60_000L).toInt()
-                        ) + " total",
+                        ),
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -153,9 +155,9 @@ fun FocusAnalyticsScreen(container: AppContainer, onBack: () -> Unit) {
             if (stats.byCategory.isNotEmpty()) {
                 item {
                     SectionCard(stringResource(R.string.focus_stat_by_category)) {
-                        stats.byCategory.forEach { (catId, millis) ->
+                        stats.byCategory.forEach { (catName, millis) ->
                             Row(Modifier.padding(vertical = 4.dp)) {
-                                Text("#$catId", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                                Text(catName, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                                 Text(FocusEngine.formatClock(millis), style = MaterialTheme.typography.bodyMedium)
                             }
                         }
@@ -193,13 +195,13 @@ private fun StatGrid(stats: com.naplanner.app.domain.model.FocusStats) {
             StatMini(stringResource(R.string.focus_stat_interrupted), "${stats.interruptedSessions}", Modifier.weight(1f))
         }
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            StatMini(stringResource(R.string.focus_stat_avg_session), "${stats.avgSessionMinutes.toInt()}m", Modifier.weight(1f))
-            StatMini(stringResource(R.string.focus_stat_longest), "${stats.longestSessionMinutes}m", Modifier.weight(1f))
+            StatMini(stringResource(R.string.focus_stat_avg_session), stringResource(R.string.focus_min_fmt, stats.avgSessionMinutes.toInt()), Modifier.weight(1f))
+            StatMini(stringResource(R.string.focus_stat_longest), stringResource(R.string.focus_min_fmt, stats.longestSessionMinutes), Modifier.weight(1f))
         }
         stats.mostProductiveHour?.let { hour ->
             StatMini(
                 stringResource(R.string.focus_stat_peak_hour),
-                String.format(java.util.Locale.getDefault(), "%02d:00", hour),
+                String.format(java.util.Locale.ROOT, "%02d:00", hour),
                 Modifier.fillMaxWidth()
             )
         }
@@ -264,10 +266,12 @@ private fun SectionCard(title: String, content: @Composable () -> Unit) {
     }
 }
 
+@Composable
 private fun focusHours(millis: Long): String {
     val h = millis / 3_600_000L
     val m = (millis % 3_600_000L) / 60_000L
-    return if (h > 0) "${h}h ${m}min" else "${m}min"
+    return if (h > 0) stringResource(R.string.focus_time_fmt, h.toInt(), m.toInt())
+    else stringResource(R.string.focus_min_fmt, m.toInt())
 }
 
 // ============================================================

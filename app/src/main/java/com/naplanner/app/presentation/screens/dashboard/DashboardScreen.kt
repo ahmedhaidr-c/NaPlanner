@@ -85,12 +85,16 @@ import com.naplanner.app.presentation.components.hexColor
 import com.naplanner.app.presentation.components.minutesLabel
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import java.time.LocalDate
 import java.time.LocalTime
 import java.util.Locale
 
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
 class DashboardViewModel(
     private val tasksRepo: TasksRepository,
     private val metaRepo: MetaRepository,
@@ -103,7 +107,7 @@ class DashboardViewModel(
     data class TaskRow(val task: Task, val occurrence: Occurrence, val category: Category?)
 
     data class UiState(
-        val today: Long = 0L,
+        val today: Long = com.naplanner.app.domain.util.DateUtils.todayEpochDay(),
         val rows: List<TaskRow> = emptyList(),
         val stats: DayStats? = null,
         val weekStats: PeriodStats = PeriodStats(),
@@ -112,37 +116,49 @@ class DashboardViewModel(
         val loaded: Boolean = false
     )
 
-    val uiState = combine(
-        tasksRepo.observeOccurrences(DateUtils.todayEpochDay() - 13, DateUtils.todayEpochDay() + 1),
-        tasksRepo.observeTasks(),
-        metaRepo.observeCategories(),
-        settings.flow,
-        tasksRepo.observeCompletedDays()
-    ) { occs, tasks, categories, s, completedDays ->
-        val today = DateUtils.todayEpochDay()
-        val nowMin = DateUtils.nowMinutes()
-        val taskById = tasks.associateBy { it.id }
-        val catById = categories.associateBy { it.id }
-        val todayRows = occs.filter { it.epochDay == today && it.status != OccurrenceStatus.CANCELLED }
-            .mapNotNull { o ->
-                taskById[o.taskId]?.let { t ->
-                    TaskRow(t, o, t.categoryId?.let { catById[it] })
+    // Re-emits when the calendar day changes so the "today" window is
+    // never frozen at ViewModel creation (screens left open across midnight
+    // would otherwise show yesterday's rows with today's header).
+    private val dayTick = kotlinx.coroutines.flow.flow {
+        while (true) {
+            emit(DateUtils.todayEpochDay())
+            kotlinx.coroutines.delay(30 * 60_000L)
+        }
+    }
+
+    val uiState = dayTick.distinctUntilChanged().flatMapLatest { day ->
+        combine(
+            tasksRepo.observeOccurrences(day - 13, day + 1),
+            tasksRepo.observeTasks(),
+            metaRepo.observeCategories(),
+            settings.flow,
+            tasksRepo.observeCompletedDays()
+        ) { occs, tasks, categories, s, completedDays ->
+            val today = day
+            val nowMin = DateUtils.nowMinutes()
+            val taskById = tasks.associateBy { it.id }
+            val catById = categories.associateBy { it.id }
+            val todayRows = occs.filter { it.epochDay == today && it.status != OccurrenceStatus.CANCELLED }
+                .mapNotNull { o ->
+                    taskById[o.taskId]?.let { t ->
+                        TaskRow(t, o, t.categoryId?.let { catById[it] })
+                    }
                 }
-            }
-            .sortedBy { it.occurrence.startMinutes ?: 24 * 60 }
-        val stats = ProductivityCalculator.dayStats(occs, today, today, nowMin)
-        val (ws, _) = DateUtils.weekRange(LocalDate.now(), s.weekStart)
-        val weekStats = ProductivityCalculator.periodStats(occs, ws.toEpochDay(), today, today, nowMin)
-        val streak = StreakCalculator.compute(completedDays, today)
-        UiState(
-            today = today,
-            rows = todayRows,
-            stats = stats,
-            weekStats = weekStats,
-            streak = streak,
-            userName = s.userName,
-            loaded = true
-        )
+                .sortedBy { it.occurrence.startMinutes ?: 24 * 60 }
+            val stats = ProductivityCalculator.dayStats(occs, today, today, nowMin)
+            val (ws, _) = DateUtils.weekRange(LocalDate.now(), s.weekStart)
+            val weekStats = ProductivityCalculator.periodStats(occs, ws.toEpochDay(), today, today, nowMin)
+            val streak = StreakCalculator.compute(completedDays, today)
+            UiState(
+                today = today,
+                rows = todayRows,
+                stats = stats,
+                weekStats = weekStats,
+                streak = streak,
+                userName = s.userName,
+                loaded = true
+            )
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun completeOccurrence(id: Long, late: Boolean) {

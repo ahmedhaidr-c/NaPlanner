@@ -85,7 +85,8 @@ import java.util.Locale
 @OptIn(ExperimentalCoroutinesApi::class)
 class GoalsViewModel(
     private val metaRepo: MetaRepository,
-    private val tasksRepo: TasksRepository
+    private val tasksRepo: TasksRepository,
+    private val weekStartKey: suspend () -> String = { "sat" }
 ) : ViewModel() {
 
     data class GoalUi(val goal: Goal, val current: Double)
@@ -97,9 +98,19 @@ class GoalsViewModel(
     ) { goals, categories, _ -> goals to categories }
         .flatMapLatest { (goals, categories) ->
             flow {
+                val today = DateUtils.todayEpochDay()
                 val uis = goals.map { goal ->
                     val auto = if (goal.autoCount && goal.categoryId != null) {
-                        tasksRepo.completedInCategorySince(goal.categoryId!!, goal.createdAtEpochDay)
+                        // Count completions inside the CURRENT cycle of the goal
+                        // (day/week/month), not since creation — since creation
+                        // made weekly goals never reset.
+                        val since = when (goal.type) {
+                            GoalType.DAILY -> today
+                            GoalType.WEEKLY -> DateUtils.weekRange(DateUtils.localDate(today), weekStartKey()).first.toEpochDay()
+                            GoalType.MONTHLY -> DateUtils.localDate(today).withDayOfMonth(1).toEpochDay()
+                            else -> goal.createdAtEpochDay
+                        }.coerceAtLeast(goal.createdAtEpochDay)
+                        tasksRepo.completedInCategorySince(goal.categoryId!!, since)
                     } else 0
                     GoalUi(goal, auto + goal.manualDelta)
                 }
@@ -121,11 +132,9 @@ class GoalsViewModel(
     }
 
     fun increment(id: Long) {
-        viewModelScope.launch {
-            val pair = uiState.value.first
-            val ui = pair.firstOrNull { it.goal.id == id } ?: return@launch
-            save(ui.goal.copy(manualDelta = ui.goal.manualDelta + 1))
-        }
+        // Atomic DB-side increment: read-then-write lost taps on fast
+        // double clicks (two +1 reads raced to the same value).
+        viewModelScope.launch { metaRepo.incrementGoalDelta(id, 1.0) }
     }
 
     fun markAchieved(id: Long) {
@@ -143,7 +152,7 @@ class GoalsViewModel(
 fun GoalsScreen(container: AppContainer) {
     val vm: GoalsViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { GoalsViewModel(container.metaRepository, container.tasksRepository) }
+            initializer { GoalsViewModel(container.metaRepository, container.tasksRepository) { container.settings.current().weekStart } }
         }
     )
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -399,7 +408,15 @@ private fun GoalDialog(
                 )
                 OutlinedTextField(
                     value = target,
-                    onValueChange = { t -> target = t.filter { c -> c.isDigit() } },
+                    // Accept BOTH Latin and Arabic-Indic digits: ٥٠ == 50.
+                    // Arabic digits pass Character.isDigit but fail
+                    // toDoubleOrNull, which silently stored goal = 1.0.
+                    onValueChange = { t ->
+                        target = t.map { c ->
+                            val n = Character.getNumericValue(c)
+                            if (c.isDigit() && n in 0..9) ('0' + n).toChar() else c
+                        }.filter { it.isDigit() }
+                    },
                     label = { Text(stringResource(R.string.goal_target)) },
                     singleLine = true
                 )

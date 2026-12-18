@@ -25,6 +25,8 @@ import com.naplanner.app.data.local.entity.TemplateEntity
 import com.naplanner.app.data.local.entity.TemplateTaskEntity
 import org.json.JSONArray
 import org.json.JSONObject
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 
 /**
@@ -80,8 +82,8 @@ class BackupManager(
         } ?: emptyList()).map { it.toJson() }))
     }
 
-    suspend fun exportTo(uri: Uri): Boolean {
-        return try {
+    suspend fun exportTo(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        try {
             val json = exportJson().toString(2)
             context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                 out.write(json.toByteArray(Charsets.UTF_8))
@@ -113,17 +115,17 @@ class BackupManager(
         object NewerSchema : Validation()
     }
 
-    suspend fun validate(uri: Uri): Validation {
-        return try {
+    suspend fun validate(uri: Uri): Validation = withContext(Dispatchers.IO) {
+        try {
             val text = context.contentResolver.openInputStream(uri)?.use { input ->
                 input.readBytes().toString(Charsets.UTF_8)
-            } ?: return Validation.InvalidFile
+            } ?: return@withContext Validation.InvalidFile
             val root = JSONObject(text)
-            if (!root.optBoolean("naplannerBackup", false)) return Validation.InvalidFile
+            if (!root.optBoolean("naplannerBackup", false)) return@withContext Validation.InvalidFile
             val schema = root.optInt("schemaVersion", 1)
-            if (schema > CURRENT_SCHEMA) return Validation.NewerSchema
+            if (schema > CURRENT_SCHEMA) return@withContext Validation.NewerSchema
             if (root.optJSONArray("tasks") == null && root.optJSONArray("occurrences") == null) {
-                return Validation.InvalidFile
+                return@withContext Validation.InvalidFile
             }
             Validation.Ok(
                 BackupSummary(
@@ -147,9 +149,9 @@ class BackupManager(
     // ============================================================
 
     /** Replace-mode restore: all current data is cleared inside one transaction. */
-    suspend fun restoreReplace(uri: Uri): Boolean {
-        val root = readBackup(uri) ?: return false
-        return try {
+    suspend fun restoreReplace(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val root = readBackup(uri) ?: return@withContext false
+        try {
             database.withTransaction {
                 clearAll()
                 importAll(root, replace = true)
@@ -165,9 +167,9 @@ class BackupManager(
      * they are; only new rows are inserted, so nothing is duplicated and no
      * existing record is silently overwritten.
      */
-    suspend fun restoreMerge(uri: Uri): Boolean {
-        val root = readBackup(uri) ?: return false
-        return try {
+    suspend fun restoreMerge(uri: Uri): Boolean = withContext(Dispatchers.IO) {
+        val root = readBackup(uri) ?: return@withContext false
+        try {
             database.withTransaction {
                 importAll(root, replace = false)
             }
@@ -177,14 +179,14 @@ class BackupManager(
         }
     }
 
-    private suspend fun readBackup(uri: Uri): JSONObject? {
-        return try {
+    private suspend fun readBackup(uri: Uri): JSONObject? = withContext(Dispatchers.IO) {
+        try {
             val text = context.contentResolver.openInputStream(uri)?.use { input ->
                 input.readBytes().toString(Charsets.UTF_8)
-            } ?: return null
+            } ?: return@withContext null
             val root = JSONObject(text)
-            if (!root.optBoolean("naplannerBackup", false)) return null
-            if (root.optInt("schemaVersion", 1) > CURRENT_SCHEMA) return null
+            if (!root.optBoolean("naplannerBackup", false)) return@withContext null
+            if (root.optInt("schemaVersion", 1) > CURRENT_SCHEMA) return@withContext null
             root
         } catch (e: Exception) {
             null
@@ -229,13 +231,23 @@ class BackupManager(
             }
         }
 
-        // --- Occurrences: unique index (taskId, epochDay) also guards merges ---
+        // --- Occurrences: unique index (taskId, epochDay) also guards merges.
+        // Merge mode regenerates ids, so we remember old->new to re-point the
+        // review items below. ---
+        val occurrenceIdMap = HashMap<Long, Long>()
         root.optJSONArray("occurrences")?.let { arr ->
             val list = (0 until arr.length()).map { arr.getJSONObject(it).toOccurrence() }
-            if (replace) list.forEach { taskDao.insertOccurrence(it) }
+            if (replace) list.forEach { o ->
+                taskDao.insertOccurrence(o)
+                occurrenceIdMap[o.id] = o.id
+            }
             else list.forEach { o ->
-                if (taskDao.occurrenceForTaskDay(o.taskId, o.epochDay) == null) {
-                    taskDao.insertOccurrence(o.copy(id = 0L))
+                val existing = taskDao.occurrenceForTaskDay(o.taskId, o.epochDay)
+                if (existing != null) {
+                    occurrenceIdMap[o.id] = existing.id
+                } else {
+                    val newId = taskDao.insertOccurrence(o.copy(id = 0L))
+                    occurrenceIdMap[o.id] = newId
                 }
             }
         }
@@ -273,9 +285,11 @@ class BackupManager(
             val list = (0 until arr.length()).map { arr.getJSONObject(it).toReviewItem() }
             if (replace) metaDao.insertReviewItems(list)
             else list.forEach { ri ->
+                // Re-point the item to the merged occurrence id.
+                val mappedOccId = occurrenceIdMap[ri.occurrenceId] ?: ri.occurrenceId
                 val existing = metaDao.reviewItemsFor(ri.reviewEpochDay)
-                if (existing.none { it.occurrenceId == ri.occurrenceId && it.taskTitle == ri.taskTitle }) {
-                    metaDao.insertReviewItem(ri.copy(id = 0L))
+                if (existing.none { it.occurrenceId == mappedOccId && it.taskTitle == ri.taskTitle }) {
+                    metaDao.insertReviewItem(ri.copy(id = 0L, occurrenceId = mappedOccId))
                 }
             }
         }
@@ -285,7 +299,10 @@ class BackupManager(
             val list = (0 until arr.length()).map { arr.getJSONObject(it).toAchievement() }
             if (replace) metaDao.insertAchievements(list)
             else list.forEach { a ->
-                if (metaDao.unlockedKeys().contains(a.key)) metaDao.upsertAchievement(a)
+                // Insert only achievements the device has NOT unlocked yet;
+                // writing the already-present ones was a no-op that silently
+                // dropped every newly imported achievement.
+                if (!metaDao.unlockedKeys().contains(a.key)) metaDao.upsertAchievement(a)
             }
         }
 
@@ -298,33 +315,68 @@ class BackupManager(
 
         // --- v2 sections (templates / focus / reflections) ---
         if (schema >= 2) {
+            // Templates actually imported (merge): only their tasks are attached.
+            val importedTemplateIds = HashSet<Long>()
             root.optJSONArray("templates")?.let { arr ->
                 val list = (0 until arr.length()).map { arr.getJSONObject(it).toTemplate() }
                 list.forEach { t ->
-                    if (replace || templateDao?.templateById(t.id) == null) {
+                    if (replace) {
                         templateDao?.insertTemplate(t)
+                        importedTemplateIds.add(t.id)
+                    } else if (templateDao?.templateById(t.id) == null) {
+                        templateDao?.insertTemplate(t)
+                        importedTemplateIds.add(t.id)
                     }
                 }
             }
             root.optJSONArray("templateTasks")?.let { arr ->
                 val list = (0 until arr.length()).map { arr.getJSONObject(it).toTemplateTask() }
-                list.forEach { tt ->
-                    val exists = templateDao?.tasksOf(tt.templateId)
-                        ?.any { it.title == tt.title && it.position == tt.position } == true
-                    if (!exists) templateDao?.insertTemplateTask(tt)
+                if (replace) {
+                    templateDao?.insertTemplateTasks(list)
+                } else list.forEach { tt ->
+                    // Skip tasks of templates that were NOT imported here —
+                    // attaching them to an unrelated local template with the
+                    // same id would silently corrupt both.
+                    if (tt.templateId in importedTemplateIds) {
+                        val exists = templateDao?.tasksOf(tt.templateId)
+                            ?.any { it.title == tt.title && it.position == tt.position } == true
+                        if (!exists) templateDao?.insertTemplateTask(tt.copy(id = 0L))
+                    }
                 }
             }
+            // Focus sessions: merge regenerates ids, so interruptions must be
+            // re-pointed to the new (or existing) session ids — otherwise the
+            // FK on focus_interruptions.sessionId fails the whole restore.
+            val sessionIdMap = HashMap<Long, Long>()
             root.optJSONArray("focusSessions")?.let { arr ->
                 val list = (0 until arr.length()).map { arr.getJSONObject(it).toFocusSession() }
                 list.forEach { s ->
-                    if (replace || focusDao?.sessionById(s.id) == null) {
-                        focusDao?.insertSession(s.copy(id = if (replace) s.id else 0L))
+                    if (replace) {
+                        focusDao?.insertSession(s)
+                        sessionIdMap[s.id] = s.id
+                    } else {
+                        val existing = focusDao?.sessionById(s.id)
+                        if (existing != null) {
+                            sessionIdMap[s.id] = existing.id
+                        } else {
+                            val newId = focusDao?.insertSession(s.copy(id = 0L)) ?: 0L
+                            sessionIdMap[s.id] = newId
+                        }
                     }
                 }
             }
             root.optJSONArray("focusInterruptions")?.let { arr ->
                 val list = (0 until arr.length()).map { arr.getJSONObject(it).toFocusInterruption() }
-                focusDao?.insertInterruptions(list)
+                if (replace) {
+                    focusDao?.insertInterruptions(list)
+                } else list.forEach { i ->
+                    val newSessionId = sessionIdMap[i.sessionId] ?: return@forEach
+                    val already = focusDao?.interruptionsOf(newSessionId)
+                        ?.any { it.atMillis == i.atMillis && it.reason == i.reason } == true
+                    if (!already) {
+                        focusDao?.insertInterruption(i.copy(id = 0L, sessionId = newSessionId))
+                    }
+                }
             }
             root.optJSONArray("monthlyReflections")?.let { arr ->
                 val list = (0 until arr.length()).map { arr.getJSONObject(it).toReflection() }
@@ -342,8 +394,8 @@ class BackupManager(
     private fun autoBackupDir(): File = File(context.filesDir, "backups").apply { mkdirs() }
 
     /** Keeps the newest [keep] automatic backups inside app storage. */
-    suspend fun autoBackup(keep: Int = 4): File? {
-        return try {
+    suspend fun autoBackup(keep: Int = 4): File? = withContext(Dispatchers.IO) {
+        try {
             val json = exportJson().toString(2).toByteArray(Charsets.UTF_8)
             val dir = autoBackupDir()
             val stamp = java.text.SimpleDateFormat("yyyyMMdd_HHmmss", java.util.Locale.ROOT)
@@ -363,8 +415,8 @@ class BackupManager(
 
     fun lastAutoBackupAt(): Long = autoBackupFiles().firstOrNull()?.lastModified() ?: 0L
 
-    suspend fun restoreFromAutoBackup(file: File): Boolean {
-        return try {
+    suspend fun restoreFromAutoBackup(file: File): Boolean = withContext(Dispatchers.IO) {
+        try {
             val root = JSONObject(file.readText(Charsets.UTF_8))
             database.withTransaction {
                 clearAll()

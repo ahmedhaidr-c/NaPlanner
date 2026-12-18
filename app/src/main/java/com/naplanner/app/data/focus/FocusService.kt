@@ -18,6 +18,7 @@ import com.naplanner.app.NaPlannerApp
 import com.naplanner.app.R
 import com.naplanner.app.domain.model.FocusSound
 import com.naplanner.app.domain.model.FocusStatus
+import com.naplanner.app.domain.model.FocusSessionType
 import com.naplanner.app.domain.util.FocusEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -55,11 +56,20 @@ class FocusService : Service() {
         }
 
         fun stop(context: Context) {
-            context.startService(Intent(context, FocusService::class.java).setAction(ACTION_STOP))
+            try {
+                context.startService(Intent(context, FocusService::class.java).setAction(ACTION_STOP))
+            } catch (_: IllegalStateException) {
+                // Background start not allowed — nothing is running anyway.
+            }
         }
 
         fun sendAction(context: Context, action: String) {
-            context.startService(Intent(context, FocusService::class.java).setAction(action))
+            try {
+                context.startService(Intent(context, FocusService::class.java).setAction(action))
+            } catch (_: IllegalStateException) {
+                // Background start not allowed — the ticker reads the new state
+                // from the repository anyway, so dropping the intent is safe.
+            }
         }
     }
 
@@ -77,6 +87,22 @@ class FocusService : Service() {
             ACTION_STOP -> {
                 stopForegroundCompat()
                 stopSelf()
+            }
+            else -> {
+                // START_STICKY restart with a null intent after a process kill:
+                // we MUST enter the foreground immediately (or the system kills
+                // us with "did not call startForeground"), then decide whether a
+                // session still exists before continuing the ticker.
+                ensureChannel()
+                startForeground(NOTIFICATION_ID, baseNotification())
+                scope.launch {
+                    val active = app.container.focusRepository.activeSession()
+                    if (active != null) startForegroundLoop(app)
+                    else {
+                        stopForegroundCompat()
+                        stopSelf()
+                    }
+                }
             }
         }
         return START_STICKY
@@ -110,7 +136,6 @@ class FocusService : Service() {
 
         ticker?.cancel()
         ticker = scope.launch {
-            var lastState: String? = null
             while (isActive) {
                 val repo = app.container.focusRepository
                 val session = repo.activeSession() ?: break
@@ -124,20 +149,34 @@ class FocusService : Service() {
                     if (settings.notifyOnFinish) {
                         notifyDone(app, session.taskTitle, state.focusElapsedMillis)
                     }
-                    if (settings.autoStartNextSession && session.type == com.naplanner.app.domain.model.FocusSessionType.POMODORO) {
-                        val completed = app.container.focusSettings.completedPomodoros()
-                        val phase = FocusEngine.nextBreak(
-                            completed,
-                            settings.shortBreakMinutes,
-                            settings.longBreakMinutes,
-                            settings.sessionsBeforeLongBreak
-                        )
+                    val autoChain = when (session.type) {
+                        FocusSessionType.POMODORO -> settings.autoStartBreak
+                        FocusSessionType.BREAK -> settings.autoStartNextSession
+                        else -> false
+                    }
+                    if (autoChain) {
+                        val isAfterPomodoro = session.type == FocusSessionType.POMODORO
+                        val nextMinutes = if (isAfterPomodoro) {
+                            val completed = app.container.focusSettings.completedPomodoros()
+                            FocusEngine.nextBreak(
+                                completed,
+                                settings.shortBreakMinutes,
+                                settings.longBreakMinutes,
+                                settings.sessionsBeforeLongBreak
+                            ).minutes
+                        } else {
+                            settings.focusMinutes
+                        }
                         repo.startSession(
                             taskId = null,
-                            taskTitle = getString(R.string.focus_break),
+                            taskTitle = getString(
+                                if (isAfterPomodoro) R.string.focus_break
+                                else R.string.focus_no_task
+                            ),
                             categoryId = null,
-                            plannedMinutes = phase.minutes,
-                            type = com.naplanner.app.domain.model.FocusSessionType.BREAK
+                            plannedMinutes = nextMinutes,
+                            type = if (isAfterPomodoro) FocusSessionType.BREAK
+                                   else FocusSessionType.POMODORO
                         )
                     } else {
                         stopForegroundCompat()
@@ -146,10 +185,13 @@ class FocusService : Service() {
                     }
                 } else {
                     updateNotification(state.session.taskTitle, state.remainingMillis)
-                    val key = "${session.id}|${session.status}|${state.remainingMillis / 1000}"
-                    if (key != lastState) {
+                    val sec = state.remainingMillis / 1000
+                    // Focus widget every tick; the other widgets only once a
+                    // minute — updating all of them each second was a battery drain.
+                    if (sec % 60 == 0L) {
                         app.container.widgetUpdater.updateAll()
-                        lastState = key
+                    } else {
+                        app.container.widgetUpdater.updateFocusWidget()
                     }
                 }
                 delay(1000)
@@ -206,6 +248,12 @@ class FocusService : Service() {
                 .setContentTitle(getString(R.string.focus_notif_done_title))
                 .setContentText(body)
                 .setAutoCancel(true)
+                .setContentIntent(
+                    PendingIntent.getActivity(
+                        this, 200, Intent(this, MainActivity::class.java),
+                        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+                    )
+                )
                 .build()
         )
     }

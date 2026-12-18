@@ -56,8 +56,23 @@ class AlarmScheduler(
                     }
                 }
             }
+        } else {
+            // Kill any alarms scheduled before the user turned reminders off.
+            cancelTaskAlarms()
         }
         scheduleDailyReport(settingsNow.dailyReportMinutes)
+    }
+
+    /** Cancels every pending task alarm built by [rescheduleAll]. */
+    suspend fun cancelTaskAlarms() {
+        val today = DateUtils.todayEpochDay()
+        // Alarms are only ever scheduled for today..today+2, plus a small
+        // margin in case the clock/date changed since they were armed.
+        val occurrences = taskDao.occurrencesBetween(today - 1, today + 3)
+        for (occ in occurrences) {
+            alarmManager.cancel(taskAlarmPendingIntent(occ.id, kind = 0))
+            alarmManager.cancel(taskAlarmPendingIntent(occ.id, kind = 1))
+        }
     }
 
     suspend fun scheduleDailyReport(minutesOfDay: Int) {

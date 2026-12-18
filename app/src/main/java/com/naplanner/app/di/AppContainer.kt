@@ -34,7 +34,7 @@ class AppContainer(context: Context) {
 
     val database: NaPlannerDatabase =
         Room.databaseBuilder(appContext, NaPlannerDatabase::class.java, NaPlannerDatabase.NAME)
-            .addMigrations(NaPlannerDatabase.MIGRATION_1_2)
+            .addMigrations(NaPlannerDatabase.MIGRATION_1_2, NaPlannerDatabase.MIGRATION_2_3)
             .build()
 
     val taskDao = database.taskDao()
@@ -44,9 +44,11 @@ class AppContainer(context: Context) {
     val focusDao = database.focusDao()
 
     val settings = SettingsDataStore(appContext)
-    val tasksRepository = TasksRepository(taskDao)
-    val metaRepository = MetaRepository(metaDao)
-    val achievementService = AchievementService(taskDao, metaDao)
+    val tasksRepository = TasksRepository(taskDao, database)
+    val metaRepository = MetaRepository(metaDao, database)
+    val achievementService = AchievementService(taskDao, metaDao) {
+        settings.current().weekStart
+    }
     val alarmScheduler = AlarmScheduler(appContext, taskDao, settings)
     val notificationHelper = NotificationHelper(appContext)
     val backupManager = BackupManager(appContext, database, taskDao, metaDao, templateDao, focusDao, reportDao)

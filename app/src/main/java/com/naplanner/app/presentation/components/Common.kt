@@ -264,13 +264,17 @@ fun DayOfWeekChips(selected: Set<Int>, onToggle: (Int) -> Unit, modifier: Modifi
     Row(
         modifier = modifier.horizontalScroll(rememberScrollState())
     ) {
-        (1..7).forEach { dow ->
-            val name = java.time.DayOfWeek.of(dow).getDisplayName(
+        // (1..7) always started on Monday; start at the user's chosen week
+        // start so the chips match the rest of the app's calendar.
+        val firstDow = com.naplanner.app.domain.util.DateUtils.weekStartDow("sat")
+        (0..6).forEach { offset ->
+            val dow = firstDow.plus(offset.toLong())
+            val name = dow.getDisplayName(
                 java.time.format.TextStyle.NARROW, locale
             )
             FilterChip(
-                selected = dow in selected,
-                onClick = { onToggle(dow) },
+                selected = dow.value in selected,
+                onClick = { onToggle(dow.value) },
                 label = { Text(name) },
                 modifier = Modifier.padding(end = 6.dp)
             )

@@ -65,13 +65,16 @@ class TemplateRepository(
         return id
     }
 
-    /** Duplicates a template (name gets " 2" suffix when needed). */
-    suspend fun duplicateTemplate(id: Long): Long? {
+    /** Duplicates a template (name gets " 2" suffix when needed).
+     * [displayBase] is the localized name to copy so a duplicated prebuilt
+     * template does not carry its raw resource key as its name. */
+    suspend fun duplicateTemplate(id: Long, displayBase: String? = null): Long? {
         val t = dao.templateById(id) ?: return null
         val tasks = dao.tasksOf(id)
-        val newName = uniqueName(t.name)
+        val newName = uniqueName(displayBase ?: t.name)
         val newId = dao.insertTemplate(
-            t.copy(id = 0L, name = newName, isPrebuilt = false, createdAt = System.currentTimeMillis())
+            t.copy(id = 0L, name = newName, isPrebuilt = false, isFavorite = false,
+                lastUsedAt = 0L, createdAt = System.currentTimeMillis())
         )
         dao.insertTemplateTasks(tasks.map { it.copy(id = 0L, templateId = newId) })
         return newId
@@ -104,7 +107,7 @@ class TemplateRepository(
     suspend fun applyTemplate(
         templateId: Long,
         startDateEpochDay: Long,
-        overrides: Map<Int, Pair<String, Int>> = emptyMap() // position -> (title, startMinutes)
+        overrides: Map<Int, Pair<String, Int?>> = emptyMap() // position -> (title, startMinutes|null)
     ): Int = withContext(Dispatchers.IO) {
         val entity = dao.templateById(templateId) ?: return@withContext 0
         val tasks = dao.tasksOf(templateId).sortedBy { it.position }
@@ -126,6 +129,7 @@ class TemplateRepository(
                 priority = entity.priority,
                 colorHex = entity.colorHex,
                 categoryId = category?.id,
+                notes = tt.notes,
                 subtaskTitles = tt.subtasksCsv.split("|").map { s -> s.trim() }.filter { it.isNotBlank() }
             )
         }
@@ -141,16 +145,19 @@ class TemplateRepository(
         priority: Priority,
         colorHex: String,
         categoryId: Long?,
+        notes: String,
         subtaskTitles: List<String>
     ): Int {
         val task = Task(
             title = title,
+            description = "",
             categoryId = categoryId,
             colorHex = colorHex,
             priority = priority,
             startMinutes = startMinutes,
             endMinutes = startMinutes?.let { s -> s + durationMinutes },
             estimatedMinutes = durationMinutes.coerceAtLeast(5),
+            notes = notes,
             anchorEpochDay = dateEpochDay
         )
         val subtasks = subtaskTitles.map { s -> Subtask(title = s) }

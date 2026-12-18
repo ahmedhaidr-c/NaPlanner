@@ -13,6 +13,7 @@ import com.naplanner.app.domain.model.Goal
 import com.naplanner.app.domain.model.ReviewItem
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import androidx.room.withTransaction
 
 /** Default categories are stored once; display names are localized via iconKey. */
 val DEFAULT_CATEGORIES = listOf(
@@ -26,7 +27,15 @@ val DEFAULT_CATEGORIES = listOf(
     Category(name = "Other", colorHex = "#64748B", iconKey = "other")
 )
 
-class MetaRepository(private val dao: MetaDao) {
+class MetaRepository(
+    private val dao: MetaDao,
+    private val db: androidx.room.RoomDatabase? = null
+) {
+
+    private suspend fun <R> inTransaction(block: suspend () -> R): R {
+        val database = db ?: return block()
+        return database.withTransaction { block() }
+    }
 
     // ---------- Categories ----------
     fun observeCategories(): Flow<List<Category>> =
@@ -51,6 +60,11 @@ class MetaRepository(private val dao: MetaDao) {
 
     suspend fun saveGoal(goal: Goal): Long = dao.upsertGoal(goal.toEntity())
 
+    /** Atomic in-DB increment — safe against rapid double taps. */
+    suspend fun incrementGoalDelta(id: Long, delta: Double) {
+        dao.incrementGoalDelta(id, delta)
+    }
+
     suspend fun deleteGoal(id: Long) {
         dao.goalById(id)?.let { dao.deleteGoal(it) }
     }
@@ -61,7 +75,7 @@ class MetaRepository(private val dao: MetaDao) {
 
     suspend fun reviewFor(day: Long): DailyReview? = dao.reviewFor(day)?.toDomain()
 
-    suspend fun saveReview(review: DailyReview, items: List<ReviewItem>) {
+    suspend fun saveReview(review: DailyReview, items: List<ReviewItem>) = inTransaction {
         dao.upsertReview(review.toEntity())
         dao.deleteReviewItems(review.epochDay)
         dao.insertReviewItems(items.map { it.toEntity() })
@@ -74,6 +88,7 @@ class MetaRepository(private val dao: MetaDao) {
                 updatedAt = System.currentTimeMillis()
             )
         )
+        Unit
     }
 
     suspend fun reviewItemsFor(day: Long): List<ReviewItem> =

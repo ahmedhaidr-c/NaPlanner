@@ -43,7 +43,7 @@ import com.naplanner.app.data.local.entity.TemplateTaskEntity
         FocusSessionEntity::class,
         FocusInterruptionEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = false
 )
 abstract class NaPlannerDatabase : RoomDatabase() {
@@ -109,6 +109,53 @@ abstract class NaPlannerDatabase : RoomDatabase() {
                         "`sessionId` INTEGER NOT NULL, `reason` TEXT NOT NULL, " +
                         "`note` TEXT NOT NULL, `atMillis` INTEGER NOT NULL, " +
                         "FOREIGN KEY(`sessionId`) REFERENCES `focus_sessions`(`id`) ON DELETE CASCADE)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_focus_sessions_startedAtEpochDay` ON `focus_sessions` (`startedAtEpochDay`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_focus_sessions_taskId` ON `focus_sessions` (`taskId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_focus_interruptions_sessionId` ON `focus_interruptions` (`sessionId`)"
+                )
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_template_tasks_templateId` ON `template_tasks` (`templateId`)"
+                )
+            }
+        }
+
+        /**
+         * v2 -> v3: repairs the schema of early v2 builds before release.
+         *  - monthly_reflections got PRIMARY KEY(year, month) (one reflection per
+         *    year+month; v2 fresh installs wrongly had PK(year) only, which made
+         *    REPLACE deletes clobber all months of the same year).
+         *  - focus_interruptions needs the declared index on sessionId.
+         *  - focus_sessions indices on startedAtEpochDay/taskId are declared on
+         *    the entity and must exist for every v2 user.
+         */
+        val MIGRATION_2_3: Migration = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                // 1) Rebuild monthly_reflections with the composite primary key.
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `_new_monthly_reflections` (" +
+                        "`year` INTEGER NOT NULL, `month` INTEGER NOT NULL, " +
+                        "`wentWell` TEXT NOT NULL, `toImprove` TEXT NOT NULL, " +
+                        "`biggestAchievement` TEXT NOT NULL, `biggestChallenge` TEXT NOT NULL, " +
+                        "`nextMonthGoals` TEXT NOT NULL, `updatedAt` INTEGER NOT NULL, " +
+                        "PRIMARY KEY(`year`, `month`))"
+                )
+                db.execSQL(
+                    "INSERT INTO `_new_monthly_reflections` (`year`,`month`,`wentWell`,`toImprove`," +
+                        "`biggestAchievement`,`biggestChallenge`,`nextMonthGoals`,`updatedAt`) " +
+                        "SELECT `year`,`month`,`wentWell`,`toImprove`,`biggestAchievement`," +
+                        "`biggestChallenge`,`nextMonthGoals`,`updatedAt` FROM `monthly_reflections`"
+                )
+                db.execSQL("DROP TABLE `monthly_reflections`")
+                db.execSQL("ALTER TABLE `_new_monthly_reflections` RENAME TO `monthly_reflections`")
+                // 2) Indices that the entities declare.
+                db.execSQL(
+                    "CREATE INDEX IF NOT EXISTS `index_focus_interruptions_sessionId` ON `focus_interruptions` (`sessionId`)"
                 )
                 db.execSQL(
                     "CREATE INDEX IF NOT EXISTS `index_focus_sessions_startedAtEpochDay` ON `focus_sessions` (`startedAtEpochDay`)"

@@ -227,7 +227,7 @@ class CsvExporter(
                         row(
                             dayLabel(r.epochDay), r.plannedCount, r.completedCount,
                             r.incompleteCount, r.postponedCount,
-                            "%.0f%%".format(r.completionRate * 100),
+                            "%.0f%%".format(java.util.Locale.ROOT, r.completionRate * 100),
                             r.plannedMinutes, r.actualMinutes,
                             r.bestAchievement, r.improvementNote
                         )
@@ -247,7 +247,9 @@ class CsvExporter(
             val rows = sequence {
                 yield(row("date", "completed", "due", "minutes", "rate"))
                 hist.forEach { h ->
-                    val rate = if (h.due == 0) "0%" else "%.0f%%".format(h.completed.toFloat() / h.due * 100)
+                    // Locale.ROOT: keep ASCII digits in CSVs on Arabic-locale
+                    // devices so parsers (and spreadsheets) read stable numbers.
+                    val rate = if (h.due == 0) "0%" else "%.0f%%".format(java.util.Locale.ROOT, h.completed.toFloat() / h.due * 100)
                     yield(row(dayLabel(h.epochDay), h.completed, h.due, h.minutes, rate))
                 }
             }

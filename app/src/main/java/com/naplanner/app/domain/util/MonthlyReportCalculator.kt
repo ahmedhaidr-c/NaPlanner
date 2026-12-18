@@ -92,14 +92,18 @@ object MonthlyReportCalculator {
         }
         val avgDaily = if (ratesWithDue.isEmpty()) 0f else ratesWithDue.average().toFloat()
 
-        // Weekly buckets aligned to the user's week start.
+        // Weekly buckets aligned to the user's week start: the first bucket
+        // begins at the week-start day on or before the 1st of the month, so
+        // bucket boundaries match real calendar weeks (not arbitrary 7-day
+        // chunks starting at the 1st).
         val weekStartDow = DateUtils.weekStartDow(weekStartKey)
         val weekly = mutableListOf<Pair<String, Float>>()
         val weeklyDue = mutableListOf<Int>()
         var cursor = LocalDate.ofEpochDay(from)
+        while (cursor.dayOfWeek != weekStartDow) cursor = cursor.minusDays(1)
         var weekIndex = 1
         while (cursor.toEpochDay() <= to) {
-            val wFrom = cursor.toEpochDay()
+            val wFrom = maxOf(cursor.toEpochDay(), from)
             val wTo = minOf(cursor.plusDays(6).toEpochDay(), to)
             val wOcc = inMonth.filter { it.epochDay in wFrom..wTo }
             val wDue = wOcc.count { it.status != OccurrenceStatus.CANCELLED && it.status != OccurrenceStatus.POSTPONED }
@@ -107,7 +111,7 @@ object MonthlyReportCalculator {
             weekly.add(String.format(locale, "%d", weekIndex) to (if (wDue == 0) 0f else wDone.toFloat() / wDue))
             weeklyDue.add(wDue)
             weekIndex++
-            cursor = LocalDate.ofEpochDay(wTo).plusDays(1)
+            cursor = cursor.plusDays(7)
         }
 
         val statusDist = OccurrenceStatus.values().associateWith { s ->
@@ -150,8 +154,10 @@ object MonthlyReportCalculator {
         val topReason = failureReasons.maxByOrNull { it.value }?.key?.takeIf { failureReasons.values.sum() > 0 }
 
         val avgCompletion = if (completed.isEmpty()) null else completed.map { it.actualMinutes }.average().toFloat()
-        val avgTrend = if (previousAvgCompletionMinutes != null && avgCompletion != null && avgCompletion > 0f) {
-            (avgCompletion - previousAvgCompletionMinutes) / avgCompletion * 100f
+        // Trend = (current - previous) / previous — a positive value means
+        // the average completion time got longer.
+        val avgTrend = if (previousAvgCompletionMinutes != null && previousAvgCompletionMinutes > 0f && avgCompletion != null) {
+            (avgCompletion - previousAvgCompletionMinutes) / previousAvgCompletionMinutes * 100f
         } else null
 
         // ===== Highlights =====

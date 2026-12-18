@@ -12,6 +12,7 @@ import com.naplanner.app.data.local.entity.OccurrenceEntity
 import com.naplanner.app.data.local.entity.SubtaskCountRow
 import com.naplanner.app.data.local.entity.SubtaskEntity
 import com.naplanner.app.data.local.entity.TaskEntity
+import com.naplanner.app.data.local.entity.WidgetTaskRowEntity
 import kotlinx.coroutines.flow.Flow
 
 @Dao
@@ -135,6 +136,15 @@ interface TaskDao {
     @Query("SELECT taskId AS taskId, COUNT(*) AS total, " +
         "SUM(CASE WHEN isDone THEN 1 ELSE 0 END) AS done FROM subtasks GROUP BY taskId")
     fun observeSubtaskCounts(): Flow<List<SubtaskCountRow>>
+
+    // ---------- Widget projections ----------
+    @Query(
+        "SELECT o.id AS occurrenceId, o.taskId AS taskId, o.epochDay AS epochDay, " +
+            "o.startMinutes AS startMinutes, o.status AS status, t.title AS title " +
+            "FROM occurrences o JOIN tasks t ON t.id = o.taskId " +
+            "WHERE o.epochDay BETWEEN :from AND :to ORDER BY o.startMinutes"
+    )
+    suspend fun occurrenceTitleRows(from: Long, to: Long): List<WidgetTaskRowEntity>
 
     @Query("DELETE FROM subtasks WHERE taskId = :taskId")
     suspend fun deleteSubtasksOf(taskId: Long)

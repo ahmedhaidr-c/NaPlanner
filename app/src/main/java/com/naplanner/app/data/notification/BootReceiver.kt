@@ -9,11 +9,20 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 
-/** Re-arms every alarm after a device reboot. */
+/**
+ * Re-arms every alarm after a device reboot, an app update
+ * (MY_PACKAGE_REPLACED) or a clock/timezone change — all of which wipe
+ * scheduled alarms.
+ */
 class BootReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_BOOT_COMPLETED) return
+        val action = intent.action
+        val interesting = action == Intent.ACTION_BOOT_COMPLETED ||
+            action == Intent.ACTION_MY_PACKAGE_REPLACED ||
+            action == Intent.ACTION_TIME_CHANGED ||
+            action == Intent.ACTION_TIMEZONE_CHANGED
+        if (!interesting) return
         val pending = goAsync()
         val app = context.applicationContext as? NaPlannerApp
         if (app == null) {
@@ -25,6 +34,8 @@ class BootReceiver : BroadcastReceiver() {
                 val container = app.container
                 container.alarmScheduler.rescheduleAll()
                 com.naplanner.app.data.work.WorkScheduler.enqueue(context)
+            } catch (e: Exception) {
+                // A failing reschedule must never crash the app at boot.
             } finally {
                 pending.finish()
             }

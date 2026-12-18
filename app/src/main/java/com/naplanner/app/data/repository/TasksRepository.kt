@@ -15,6 +15,7 @@ import com.naplanner.app.domain.model.Task
 import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.ProductivityCalculator
 import com.naplanner.app.domain.util.RecurrenceEngine
+import androidx.room.withTransaction
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -22,7 +23,16 @@ import kotlinx.coroutines.flow.map
  * All task CRUD + occurrence lifecycle logic. Never deletes past occurrences
  * when editing a task: history is the source of truth for analytics.
  */
-class TasksRepository(private val dao: TaskDao) {
+class TasksRepository(
+    private val dao: TaskDao,
+    private val db: androidx.room.RoomDatabase? = null
+) {
+
+    /** Runs [block] inside one Room transaction when the DB is available. */
+    private suspend fun <R> inTransaction(block: suspend () -> R): R {
+        val database = db ?: return block()
+        return database.withTransaction { block() }
+    }
 
     fun observeTasks(): Flow<List<Task>> = dao.observeTasks().map { list -> list.map { it.toDomain() } }
 
@@ -65,7 +75,7 @@ class TasksRepository(private val dao: TaskDao) {
      * Creates or updates a task and regenerates its future occurrences.
      * Past occurrences (completed / missed / postponed) are never touched.
      */
-    suspend fun saveTask(task: Task, subtasks: List<Subtask>): Long {
+    suspend fun saveTask(task: Task, subtasks: List<Subtask>): Long = inTransaction {
         val now = System.currentTimeMillis()
         val entity = task.toEntity().let { if (task.id == 0L) it.copy(createdAt = now) else it }
         val id: Long = if (task.id == 0L) {
@@ -97,7 +107,7 @@ class TasksRepository(private val dao: TaskDao) {
                 )
             }
         }
-        return id
+        id
     }
 
     /**
@@ -158,10 +168,11 @@ class TasksRepository(private val dao: TaskDao) {
         dao.updateTask(t.copy(priority = priority))
     }
 
-    suspend fun deleteTask(taskId: Long) {
+    suspend fun deleteTask(taskId: Long) = inTransaction {
         dao.taskById(taskId)?.let { dao.deleteTask(it) }
         dao.deleteOccurrencesOf(taskId)
         dao.deleteSubtasksOf(taskId)
+        Unit
     }
 
     suspend fun markMissedBefore(today: Long): Int = dao.markMissedBefore(today)

@@ -183,7 +183,7 @@
     <string name="improvement_worse">%1$s%% lower</string>
     <string name="same_as_before">Same as before</string>
     <string name="activity_heatmap">Activity heatmap</string>
-    <string name="heatmap_day_detail">%1$s · %2$d%% · %3$d tasks</string>
+    <string name="heatmap_day_detail">%1$s · %2$d%%</string>
     <string name="percent_fmt">%1$d%%</string>
 
     <!-- Daily review -->
@@ -287,6 +287,7 @@
     <!-- Settings -->
     <string name="settings_title">Settings</string>
     <string name="profile_section">Profile</string>
+    <string name="change_photo">Change photo</string>
     <string name="your_name">Your name</string>
     <string name="name_hint">How should we greet you?</string>
     <string name="appearance_section">Appearance</string>
@@ -440,6 +441,8 @@
     <string name="export_scope_goals">Goals</string>
     <string name="export_scope_reports">Productivity reports</string>
     <string name="export_scope_focus">Focus history</string>
+    <string name="export_scope_history">Task history</string>
+    <string name="export_scope_reviews">Daily reviews</string>
     <string name="export_scope_range">Selected date range</string>
     <string name="export_range_label">Date range</string>
     <string name="export_range_from">From</string>
@@ -643,6 +646,7 @@
     <string name="focus_notif_done_body">%1$s of focused work. Nice!</string>
     <string name="focus_error_running">Finish the running session first</string>
     <string name="focus_time_fmt">%1$dh %2$dmin</string>
+    <string name="focus_total">Total</string>
     <string name="focus_min_short">%1$d min</string>
 
     <!-- ==================== Widgets ==================== -->

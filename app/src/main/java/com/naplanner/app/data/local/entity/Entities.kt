@@ -140,9 +140,9 @@ data class HistoryEntity(
     val updatedAt: Long = 0L
 )
 
-@Entity(tableName = "monthly_reflections")
+@Entity(tableName = "monthly_reflections", primaryKeys = ["year", "month"])
 data class MonthlyReflectionEntity(
-    @PrimaryKey val year: Int,
+    val year: Int,
     val month: Int,
     val wentWell: String = "",
     val toImprove: String = "",
@@ -199,7 +199,10 @@ data class TemplateTaskEntity(
     val subtasksCsv: String = ""
 )
 
-@Entity(tableName = "focus_sessions")
+@Entity(
+    tableName = "focus_sessions",
+    indices = [Index("startedAtEpochDay"), Index("taskId")]
+)
 data class FocusSessionEntity(
     @PrimaryKey(autoGenerate = true) val id: Long = 0L,
     val taskId: Long? = null,
@@ -241,6 +244,16 @@ data class FocusInterruptionEntity(
 data class DayCountRow(val epochDay: Long, val completed: Int, val due: Int, val minutes: Int)
 data class CategoryCountRow(val categoryId: Long?, val cnt: Int)
 data class SubtaskCountRow(val taskId: Long, val total: Int, val done: Int)
+
+/** Occurrence + task title projection used by the home-screen widgets. */
+data class WidgetTaskRowEntity(
+    val occurrenceId: Long,
+    val taskId: Long,
+    val epochDay: Long,
+    val startMinutes: Int?,
+    val status: String,
+    val title: String
+)
 
 // ---- Mappers ----
 fun TaskEntity.toDomain(): Task = Task(

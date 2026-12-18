@@ -183,7 +183,7 @@
     <string name="improvement_worse">أقل بـ %1$s%%</string>
     <string name="same_as_before">مثل السابق</string>
     <string name="activity_heatmap">خريطة النشاط</string>
-    <string name="heatmap_day_detail">%1$s · %2$d%% · %3$d مهام</string>
+    <string name="heatmap_day_detail">%1$s · %2$d%%</string>
     <string name="percent_fmt">%1$d%%</string>
 
     <!-- Daily review -->
@@ -287,6 +287,7 @@
     <!-- Settings -->
     <string name="settings_title">الإعدادات</string>
     <string name="profile_section">الملف الشخصي</string>
+    <string name="change_photo">تغيير الصورة</string>
     <string name="your_name">اسمك</string>
     <string name="name_hint">كيف نحيّيك؟</string>
     <string name="appearance_section">المظهر</string>
@@ -440,6 +441,8 @@
     <string name="export_scope_goals">الأهداف</string>
     <string name="export_scope_reports">تقارير الإنتاجية</string>
     <string name="export_scope_focus">سجل التركيز</string>
+    <string name="export_scope_history">سجل المهام</string>
+    <string name="export_scope_reviews">المراجعات اليومية</string>
     <string name="export_scope_range">فترة زمنية محددة</string>
     <string name="export_range_label">الفترة الزمنية</string>
     <string name="export_range_from">من</string>
@@ -643,6 +646,7 @@
     <string name="focus_notif_done_body">%1$s عمل مركّز. رائع!</string>
     <string name="focus_error_running">أنهِ الجلسة الحالية أولاً</string>
     <string name="focus_time_fmt">%1$dس %2$دد</string>
+    <string name="focus_total">الإجمالي</string>
     <string name="focus_min_short">%1$d د</string>
 
     <!-- ==================== الودجات ==================== -->

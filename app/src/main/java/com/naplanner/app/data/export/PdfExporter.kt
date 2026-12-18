@@ -59,9 +59,6 @@ class PdfExporter(
     private val barPaint = Paint().apply { color = BLUE; isAntiAlias = true }
     private val trackPaint = Paint().apply { color = LIGHT; isAntiAlias = true }
 
-    /** Vertical cursor shared by the page renderer and drawDailyChart. */
-    private var y = 0f
-
     /** Renders the monthly report to a PDF and saves it via SAF. */
     suspend fun exportMonthlyReport(
         uri: Uri,
@@ -69,8 +66,8 @@ class PdfExporter(
         monthName: String,
         reflectionTexts: Map<String, String>
     ): Boolean = withContext(Dispatchers.IO) {
+        val doc = PdfDocument()
         try {
-            val doc = PdfDocument()
             var page = doc.startPage(PdfDocument.PageInfo.Builder(PAGE_W, PAGE_H, 1).create())
             var canvas = page.canvas
             var y = MARGIN
@@ -141,8 +138,7 @@ class PdfExporter(
             // ===== Daily productivity chart =====
             heading(context.getString(R.string.report_chart_daily))
             newPageIfNeeded(150f)
-            drawDailyChart(canvas, report)
-            y += 130f
+            y = drawDailyChart(canvas, report, y) + 10f
 
             // ===== Category distribution =====
             if (report.categoryStats.isNotEmpty()) {
@@ -196,7 +192,7 @@ class PdfExporter(
                     canvas.drawText("—", MARGIN + 8f, y, smallPaint)
                     y += 4f
                 } else {
-                    value.chunked(80).forEach { part ->
+                    wrapWords(value, 80).forEach { part ->
                         newPageIfNeeded(16f)
                         y += 13f
                         canvas.drawText(part, MARGIN + 8f, y, smallPaint)
@@ -214,7 +210,6 @@ class PdfExporter(
             context.contentResolver.openOutputStream(uri, "wt")?.use { out ->
                 doc.writeTo(out)
             } ?: return@withContext false
-            doc.close()
 
             reportDao.insertExport(
                 ExportHistoryEntity(
@@ -226,18 +221,25 @@ class PdfExporter(
             true
         } catch (e: Exception) {
             false
+        } finally {
+            // PdfDocument holds native resources; close it on every path.
+            try {
+                doc.close()
+            } catch (_: Exception) {
+            }
         }
     }
 
-    /** Mini bar chart of daily rates drawn directly on the PDF canvas. */
-    private fun drawDailyChart(canvas: Canvas, report: MonthReport) {
-        val chartTop = y + 10f
+    /** Mini bar chart of daily rates drawn directly on the PDF canvas.
+     * Returns the Y coordinate just below the chart. */
+    private fun drawDailyChart(canvas: Canvas, report: MonthReport, topY: Float): Float {
+        val chartTop = topY + 10f
         val chartBottom = chartTop + 90f
         val chartLeft = MARGIN + 6f
         val chartRight = PAGE_W - MARGIN - 6f
         canvas.drawRoundRect(chartLeft, chartTop, chartRight, chartBottom, 6f, 6f, trackPaint)
         val rates = report.dailyRates
-        if (rates.isEmpty()) return
+        if (rates.isEmpty()) return chartBottom
         val slot = (chartRight - chartLeft) / rates.size
         rates.forEachIndexed { i, (_, rate) ->
             val barH = (chartBottom - chartTop - 8f) * rate.coerceIn(0f, 1f)
@@ -249,7 +251,27 @@ class PdfExporter(
                 )
             }
         }
-        y = chartBottom
+        return chartBottom
+    }
+
+    /** Splits text into lines of at most [maxChars] chars without cutting a
+     * word in half (Arabic letters connect; breaking mid-word breaks glyphs). */
+    private fun wrapWords(text: String, maxChars: Int): List<String> {
+        val words = text.split(' ').filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        val lines = mutableListOf<String>()
+        var current = StringBuilder()
+        words.forEach { w ->
+            val candidate = if (current.isEmpty()) w else current.toString() + " " + w
+            if (candidate.length > maxChars && current.isNotEmpty()) {
+                lines.add(current.toString())
+                current = StringBuilder(w)
+            } else {
+                current = StringBuilder(candidate)
+            }
+        }
+        if (current.isNotEmpty()) lines.add(current.toString())
+        return lines
     }
 
     /** Renders the report to a PNG image (Save as image option). */

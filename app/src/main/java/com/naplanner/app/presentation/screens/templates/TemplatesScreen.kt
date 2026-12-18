@@ -93,7 +93,8 @@ import kotlinx.coroutines.launch
 // ============================================================
 
 class TemplatesViewModel(
-    private val repo: TemplateRepository
+    private val repo: TemplateRepository,
+    private val appContext: android.content.Context
 ) : ViewModel() {
 
     data class UiState(
@@ -111,17 +112,19 @@ class TemplatesViewModel(
         }
         val visible = when (t) {
             1 -> filtered.filter { it.isPrebuilt }
-            2 -> filtered.filter { !it.isPrebuilt || it.lastUsedAt > 0 }.sortedByDescending { it.lastUsedAt }
+            2 -> filtered.filter { it.lastUsedAt > 0 }.sortedByDescending { it.lastUsedAt }
             3 -> filtered.filter { it.isFavorite }
             else -> filtered.filter { !it.isPrebuilt }
         }
         UiState(templates = visible, search = s, tab = t)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
+    /** Resolves prebuilt resource keys through the APP context, so search
+     * matches what the user actually reads (Arabic included). */
     private fun displayName(t: Template): String {
-        // Prebuilt names are resource keys resolved at render time; search
-        // matches against the key too so both languages find them.
-        return t.name + " " + t.description
+        val n = templateKeyRes(t.name)?.let { appContext.getString(it) } ?: t.name
+        val d = templateKeyRes(t.description)?.let { appContext.getString(it) } ?: t.description
+        return "$n $d"
     }
 
     fun setSearch(v: String) { search.value = v }
@@ -131,16 +134,17 @@ class TemplatesViewModel(
         viewModelScope.launch { repo.setFavorite(id, !current) }
     }
 
-    fun duplicate(id: Long) {
-        viewModelScope.launch { repo.duplicateTemplate(id) }
+    fun duplicate(id: Long, displayBase: String) {
+        viewModelScope.launch { repo.duplicateTemplate(id, displayBase) }
     }
 
     fun delete(id: Long) {
         viewModelScope.launch { repo.deleteTemplate(id) }
     }
 
-    /** Applies the template; returns created task count via callback. */
-    fun applyTemplate(templateId: Long, dateEpochDay: Long, overrides: Map<Int, Pair<String, Int>>, onDone: (Int) -> Unit) {
+    /** Applies the template; returns created task count via callback.
+     * Note: startMinutes is Int? — null means "no time set". */
+    fun applyTemplate(templateId: Long, dateEpochDay: Long, overrides: Map<Int, Pair<String, Int?>>, onDone: (Int) -> Unit) {
         viewModelScope.launch {
             val n = repo.applyTemplate(templateId, dateEpochDay, overrides)
             onDone(n)
@@ -177,7 +181,7 @@ class TemplatesViewModel(
 fun TemplatesScreen(container: AppContainer, onBack: () -> Unit) {
     val vm: TemplatesViewModel = viewModel(
         factory = viewModelFactory {
-            initializer { TemplatesViewModel(container.templateRepository) }
+            initializer { TemplatesViewModel(container.templateRepository, container.appContext) }
         }
     )
     val state by vm.uiState.collectAsStateWithLifecycle()
@@ -274,14 +278,15 @@ fun TemplatesScreen(container: AppContainer, onBack: () -> Unit) {
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(state.templates, key = { it.id }) { t ->
+                        val shownName = templateDisplayName(t)
                         TemplateCard(
                             template = t,
                             onApply = { applyTarget = t },
                             onEdit = { editingTemplate = t; showEditor = true },
-                            onDuplicate = { vm.duplicate(t.id) },
+                            onDuplicate = { vm.duplicate(t.id, shownName) },
                             onDelete = { confirmDelete = t },
                             onFavorite = { vm.toggleFavorite(t.id, t.isFavorite) },
-                            onExport = { exportTarget = t; exportLauncher.launch(t.name + ".json") }
+                            onExport = { exportTarget = t; exportLauncher.launch(shownName + ".json") }
                         )
                     }
                 }
@@ -446,7 +451,8 @@ private fun ApplyTemplateDialog(
     var loaded by remember { mutableStateOf(false) }
     // Composable lookup precomputed here: onClick lambdas cannot call
     // @Composable templateTaskName().
-    val taskLabels = tasks.associate { t -> t.position to (templateTaskName(t) to (t.startMinutes ?: 0)) }
+    val taskLabels: Map<Int, Pair<String, Int?>> =
+        tasks.associate { t -> t.position to (templateTaskName(t) to t.startMinutes) }
 
     androidx.compose.runtime.LaunchedEffect(template.id) {
         tasks = vm.tasksOf(template.id)
@@ -520,7 +526,13 @@ private fun TemplateEditorDialog(
     val initialDescription = existing?.description?.let { templateKeyToDisplay(it) } ?: ""
     var name by remember { mutableStateOf(initialName) }
     var description by remember { mutableStateOf(initialDescription) }
-    var tasks by remember { mutableStateOf(existing?.tasks ?: listOf(TemplateTask(title = ""))) }
+    // CRITICAL: observeTemplates() delivers templates with an EMPTY task
+    // list, so the tasks MUST be loaded from the DB here — otherwise saving
+    // the dialog would delete every task of the template.
+    var tasks by remember { mutableStateOf<List<TemplateTask>>(emptyList()) }
+    androidx.compose.runtime.LaunchedEffect(existing?.id) {
+        tasks = existing?.let { vm.tasksOf(it.id) } ?: listOf(TemplateTask(title = ""))
+    }
     val context = LocalContext.current
 
     AlertDialog(
@@ -584,8 +596,16 @@ private fun TemplateEditorDialog(
                         name = name,
                         description = description,
                         iconKey = existing?.iconKey ?: "personal",
+                        categoryKey = existing?.categoryKey ?: "personal",
+                        priority = existing?.priority ?: com.naplanner.app.domain.model.Priority.MEDIUM,
                         colorHex = existing?.colorHex ?: "#2563EB",
                         isRoutine = (tasks.size > 1),
+                        isPrebuilt = existing?.isPrebuilt ?: false,
+                        // Keep metadata the dialog does not edit — overwriting
+                        // them dropped favorites and usage history on edit.
+                        isFavorite = existing?.isFavorite ?: false,
+                        lastUsedAt = existing?.lastUsedAt ?: 0L,
+                        createdAt = existing?.createdAt ?: 0L,
                         tasks = tasks.filter { it.title.isNotBlank() }
                     )
                 ) { ok ->
@@ -665,8 +685,7 @@ private fun templateTaskKeyToDisplay(key: String): String =
     templateKeyRes(key)?.let { stringResource(it) } ?: key
 
 @Composable
-fun templateDisplayName(t: Template): String =
-    if (t.isPrebuilt) templateKeyToDisplay(t.name) else t.name
+fun templateDisplayName(t: Template): String = templateKeyToDisplay(t.name)
 
 @Composable
 fun templateTaskName(t: TemplateTask): String = templateTaskKeyToDisplay(t.title)

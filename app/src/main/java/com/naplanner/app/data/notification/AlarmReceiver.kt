@@ -56,6 +56,9 @@ class AlarmReceiver : BroadcastReceiver() {
         helper: NotificationHelper,
         uri: Uri?
     ) {
+        // Honor the master reminder switch: alarms armed before the user
+        // disabled reminders must not keep firing.
+        if (!container.settings.current().remindersEnabled) return
         val id = uri?.lastPathSegment?.toLongOrNull() ?: return
         val kind = uri.getQueryParameter("type")?.toIntOrNull() ?: 1
         val occ = container.tasksRepository.occurrenceById(id) ?: return

@@ -62,10 +62,11 @@ class ReportRepository(
         val today = DateUtils.todayEpochDay()
         val nowMinutes = DateUtils.nowMinutes()
 
-        // Focus minutes per day inside the month.
+        // Focus minutes per day inside the month (sum FIRST, then divide —
+        // dividing per session loses up to 59s of every session).
         val sessions = focusDao.sessionsBetween(from, to)
         val focusByDay = sessions.groupBy { it.startedAtEpochDay }
-            .mapValues { (_, list) -> list.sumOf { it.focusMillis / 60000L }.toInt() }
+            .mapValues { (_, list) -> (list.sumOf { it.focusMillis } / 60000L).toInt() }
 
         // Category stats: completions and focus minutes per category.
         val catById = metaDao.categories().associateBy { it.id }
@@ -84,7 +85,7 @@ class ReportRepository(
                     name = c?.name ?: "",
                     colorHex = c?.colorHex ?: "#2563EB",
                     tasksCompleted = completedByCategory[id]?.size ?: 0,
-                    focusMinutes = (focusByCategory[id]?.sumOf { it.focusMillis / 60000L } ?: 0L).toInt()
+                    focusMinutes = ((focusByCategory[id]?.sumOf { it.focusMillis } ?: 0L) / 60000L).toInt()
                 )
             }
 

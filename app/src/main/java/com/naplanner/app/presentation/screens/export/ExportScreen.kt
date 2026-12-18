@@ -138,10 +138,10 @@ fun ExportScreen(container: AppContainer, onBack: () -> Unit) {
     val context = LocalContext.current
     val history by vm.history.collectAsStateWithLifecycle()
 
-    var csvScope by remember { mutableStateOf("tasks") }
-    var rangeEnabled by remember { mutableStateOf(false) }
-    var rangeFrom by remember { mutableStateOf(DateUtils.todayEpochDay() - 30) }
-    var rangeTo by remember { mutableStateOf(DateUtils.todayEpochDay()) }
+    var csvScope by rememberSaveable { mutableStateOf("tasks") }
+    var rangeEnabled by rememberSaveable { mutableStateOf(false) }
+    var rangeFrom by rememberSaveable { mutableStateOf(DateUtils.todayEpochDay() - 30) }
+    var rangeTo by rememberSaveable { mutableStateOf(DateUtils.todayEpochDay()) }
     var pendingRestore by remember { mutableStateOf<Uri?>(null) }
     var pendingSummary by remember { mutableStateOf<BackupManager.BackupSummary?>(null) }
     var mergeMode by remember { mutableStateOf(false) }
@@ -199,7 +199,7 @@ fun ExportScreen(container: AppContainer, onBack: () -> Unit) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
                             "tasks" to R.string.export_scope_tasks,
-                            "history" to R.string.more_review,
+                            "history" to R.string.export_scope_history,
                             "goals" to R.string.export_scope_goals
                         ).forEach { (key, label) ->
                             FilterChip(
@@ -211,7 +211,7 @@ fun ExportScreen(container: AppContainer, onBack: () -> Unit) {
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         listOf(
-                            "reviews" to R.string.export_scope_reports,
+                            "reviews" to R.string.export_scope_reviews,
                             "focus" to R.string.export_scope_focus
                         ).forEach { (key, label) ->
                             FilterChip(

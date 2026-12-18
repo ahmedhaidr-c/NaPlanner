@@ -113,6 +113,7 @@ class TaskEditorViewModel(
         val monthOfYear: Int = LocalDate.now().monthValue,
         val reminderMinutes: Int = 15,
         val notes: String = "",
+        val createdAt: Long = 0L,
         val subtasks: List<Subtask> = emptyList(),
         val loaded: Boolean = false,
         val showTitleError: Boolean = false
@@ -154,6 +155,7 @@ class TaskEditorViewModel(
             monthOfYear = task.monthOfYear,
             reminderMinutes = task.reminderMinutes,
             notes = task.notes,
+            createdAt = task.createdAt,
             subtasks = subtasks,
             loaded = true
         )
@@ -211,7 +213,9 @@ class TaskEditorViewModel(
             reminderMinutes = f.reminderMinutes,
             notes = f.notes.trim(),
             anchorEpochDay = f.dateEpochDay,
-            createdAt = System.currentTimeMillis()
+            // Keep the ORIGINAL creation date on edit — resetting it re-sorted
+            // the task list and corrupted CSV exports.
+            createdAt = if (f.id > 0L && f.createdAt > 0L) f.createdAt else System.currentTimeMillis()
         )
         tasksRepo.saveTask(task, f.subtasks)
         return true
@@ -301,7 +305,13 @@ fun TaskEditorScreen(container: AppContainer, taskId: Long, onDone: () -> Unit) 
             DatePickerField(
                 label = stringResource(R.string.pick_date),
                 epochDay = form.dateEpochDay,
-                onChange = { day -> vm.update { it.copy(dateEpochDay = day) } },
+                // Keep the monthly/yearly recurrence anchors in sync with the
+                // picked date — otherwise a monthly task anchored to "today's
+                // day-of-month" can produce ZERO occurrences.
+                onChange = { day -> vm.update {
+                    val d = DateUtils.localDate(day)
+                    it.copy(dateEpochDay = day, dayOfMonth = d.dayOfMonth, monthOfYear = d.monthValue)
+                } },
                 modifier = Modifier.fillMaxWidth()
             )
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

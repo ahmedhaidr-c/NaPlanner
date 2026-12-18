@@ -44,30 +44,10 @@ object FocusEngine {
      */
     fun liveState(session: FocusSession, now: Long, pauseStartedAt: Long?): LiveState {
         val planned = plannedMillis(session)
-        var focus = session.focusMillis
-        var pause = session.pauseMillis
 
-        when (session.status) {
-            FocusStatus.RUNNING -> {
-                if (pauseStartedAt != null) {
-                    // was paused, now resumed: fold the pause into pauseMillis
-                    pause += (now - pauseStartedAt).coerceAtLeast(0)
-                } else {
-                    focus += (now - session.startedAt).coerceAtLeast(0)
-                    // subtract any pause that overlapped this running window
-                    // (pauseStartedAt == null means the whole window is focus)
-                }
-            }
-            FocusStatus.PAUSED -> {
-                if (pauseStartedAt != null) {
-                    pause += (now - pauseStartedAt).coerceAtLeast(0)
-                }
-            }
-            else -> { /* COMPLETED / CANCELLED / INTERRUPTED: stored values */ }
-        }
-
-        // When paused, focusMs stops growing; the repository persists focus
-        // at pause time, so here focus only grows in RUNNING state.
+        // Live focus/pause are always recomputed from the persisted values:
+        //  - focus grows only while RUNNING and no pause is open
+        //  - an open pauseStartedAt accumulates pause time until it is folded
         val focusElapsed = if (session.status == FocusStatus.RUNNING && pauseStartedAt == null) {
             session.focusMillis + (now - session.startedAt).coerceAtLeast(0)
         } else {
