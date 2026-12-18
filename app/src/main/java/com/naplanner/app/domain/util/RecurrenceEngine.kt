@@ -8,7 +8,7 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Pure recurrence rule engine. Given a task (with its anchor date = the first
- * planned date) and a window [from..until], returns the epoch days on which the
+ * planned date) and a window (from..until), returns the epoch days on which the
  * task must have an occurrence. Occurrences are only ever INSERTED (never
  * overwritten), so history of previous periods is kept intact.
  */
