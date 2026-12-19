@@ -247,7 +247,7 @@ class CalendarViewModel(
 }
 
 @Composable
-fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
+fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded: Boolean = false) {
     val vm: CalendarViewModel = viewModel(
         factory = viewModelFactory {
             initializer { CalendarViewModel(container.tasksRepository, container.settings) }
@@ -256,7 +256,13 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
     val state by vm.uiState.collectAsStateWithLifecycle()
     val locale = Locale.getDefault()
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_calendar)) }) }) { padding ->
+    Scaffold(
+        topBar = {
+            if (!embedded) {
+                TopAppBar(title = { Text(stringResource(R.string.nav_calendar)) })
+            }
+        }
+    ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(16.dp),

@@ -249,7 +249,7 @@ class TasksViewModel(
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
-fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
+fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded: Boolean = false) {
     val vm: TasksViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
@@ -301,14 +301,16 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
     var priorityTask by remember { mutableStateOf<Task?>(null) }
 
     Scaffold(
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_tasks)) }) },
+        topBar = { if (!embedded) { TopAppBar(title = { Text(stringResource(R.string.nav_tasks)) }) } },
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
-            ExtendedFloatingActionButton(
-                onClick = { onOpenEditor(-1L) },
-                icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
-                text = { Text(stringResource(R.string.add_task)) }
-            )
+            if (!embedded) {
+                ExtendedFloatingActionButton(
+                    onClick = { onOpenEditor(-1L) },
+                    icon = { Icon(Icons.Rounded.Add, contentDescription = null) },
+                    text = { Text(stringResource(R.string.add_task)) }
+                )
+            }
         }
     ) { padding ->
         Column(

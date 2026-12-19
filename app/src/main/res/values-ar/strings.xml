@@ -674,4 +674,24 @@
     <string name="in_days">بعد %1$d يوم</string>
     <string name="undo">تراجع</string>
     <string name="task_restored">تمت استعادة المهمة</string>
+<string name="nav_plan">التخطيط</string>
+    <string name="nav_growth">النمو</string>
+    <string name="nav_focus">التركيز</string>
+    <string name="nav_profile">الملف</string>
+    <string name="brand_tagline">خطّط أفضل. ونمُ أكثر.</string>
+    <string name="profile_section_planning">التخطيط</string>
+    <string name="profile_section_reflection">المراجعة والتأمل</string>
+    <string name="profile_section_data">البيانات والنسخ الاحتياطي</string>
+    <string name="profile_section_general">عام</string>
+    <string name="about_naplanner">عن NaPlanner</string>
+    <string name="plan_mode_calendar">التقويم</string>
+    <string name="plan_mode_list">المهام</string>
+    <string name="search_tasks">ابحث في المهام…</string>
+    <string name="retry">إعادة المحاولة</string>
+    <string name="error_title">حدث خطأ ما</string>
+    <string name="error_generic">لم نتمكن من تحميل هذه الشاشة. بياناتك بأمان — حاول مجدداً.</string>
+    <string name="your_week">أسبوعك</string>
+    <string name="week_score_label">نقاط الأسبوع</string>
+    <string name="focus_minutes_label">وقت التركيز</string>
 </resources>
+

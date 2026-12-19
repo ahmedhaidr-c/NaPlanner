@@ -9,22 +9,27 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Home
-import androidx.compose.material.icons.rounded.Insights
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.Icon
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.stringResource
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavGraph.Companion.findStartDestination
@@ -48,6 +53,7 @@ import com.naplanner.app.presentation.screens.focus.FocusScreen
 import com.naplanner.app.presentation.screens.focus.FocusSettingsScreen
 import com.naplanner.app.presentation.screens.goals.GoalsScreen
 import com.naplanner.app.presentation.screens.more.MoreScreen
+import com.naplanner.app.presentation.screens.plan.PlanScreen
 import com.naplanner.app.presentation.screens.report.MonthlyReportScreen
 import com.naplanner.app.presentation.screens.review.DailyReviewScreen
 import com.naplanner.app.presentation.screens.settings.SettingsScreen
@@ -60,6 +66,7 @@ import com.naplanner.app.presentation.theme.NaPlannerTheme
 
 object Routes {
     const val DASHBOARD = "dashboard"
+    const val PLAN = "plan"
     const val TASKS = "tasks"
     const val CALENDAR = "calendar"
     const val ANALYTICS = "analytics"
@@ -96,135 +103,194 @@ private fun MainNav(container: AppContainer) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backStackEntry?.destination?.route
 
+    // Five product sections: Home / Plan / Growth / Focus / Profile.
     val items = listOf(
         NavItem(Routes.DASHBOARD, R.string.nav_home, Icons.Rounded.Home),
-        NavItem(Routes.TASKS, R.string.nav_tasks, Icons.Rounded.CheckCircle),
-        NavItem(Routes.CALENDAR, R.string.nav_calendar, Icons.Rounded.CalendarMonth),
-        NavItem(Routes.ANALYTICS, R.string.nav_analytics, Icons.Rounded.Insights),
-        NavItem(Routes.MORE, R.string.nav_more, Icons.Rounded.Person)
+        NavItem(Routes.PLAN, R.string.nav_plan, Icons.Rounded.CalendarMonth),
+        NavItem(Routes.ANALYTICS, R.string.nav_growth, Icons.Rounded.TrendingUp),
+        NavItem(Routes.FOCUS, R.string.nav_focus, Icons.Rounded.Bolt),
+        NavItem(Routes.MORE, R.string.nav_profile, Icons.Rounded.Person)
     )
 
-    Scaffold(
-        bottomBar = {
-            NavigationBar {
-                items.forEach { item ->
-                    NavigationBarItem(
-                        selected = currentRoute == item.route,
-                        onClick = {
-                            navController.navigate(item.route) {
-                                popUpTo(navController.graph.findStartDestination().id) { saveState = true }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
-                        },
-                        icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
-                        label = { Text(stringResource(item.labelRes)) }
-                    )
+    // Focus mode is immersive — the timer takes the whole screen.
+    val showBottomBar = currentRoute != Routes.FOCUS
+
+    // Tablets and large screens get a side Navigation Rail instead of the
+    // bottom bar, keeping list content wide and readable.
+    val isExpanded = LocalConfiguration.current.screenWidthDp >= 600
+
+    val navigateTab: (String) -> Unit = { route ->
+        navController.navigate(route) {
+            popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+            launchSingleTop = true
+            restoreState = true
+        }
+    }
+
+    if (isExpanded) {
+        Row(Modifier.fillMaxSize()) {
+            if (showBottomBar) {
+                NavigationRail {
+                    items.forEach { item ->
+                        NavigationRailItem(
+                            selected = currentRoute == item.route,
+                            onClick = { navigateTab(item.route) },
+                            icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
+                            label = { Text(stringResource(item.labelRes)) }
+                        )
+                    }
                 }
             }
+            AppNavHost(container, navController, Modifier.weight(1f).fillMaxSize())
         }
-    ) { padding ->
-        NavHost(
-            navController = navController,
-            startDestination = Routes.DASHBOARD,
-            modifier = Modifier.padding(padding),
-            // Screen-level motion: content rises gently into place and fades
-            // out quickly (vertical slides stay natural in RTL). Vertical
-            // transitions also keep the bottom bar visually anchored.
-            enterTransition = {
-                fadeIn(tween(NaMotion.Normal)) +
-                    slideInVertically(tween(NaMotion.Normal)) { it / 12 }
-            },
-            exitTransition = { fadeOut(tween(NaMotion.Fast)) },
-            popEnterTransition = { fadeIn(tween(NaMotion.Normal)) },
-            popExitTransition = {
-                fadeOut(tween(NaMotion.Fast)) +
-                    slideOutVertically(tween(NaMotion.Normal)) { it / 12 }
-            }
-        ) {
-            composable(Routes.DASHBOARD) {
-                DashboardScreen(
-                    container = container,
-                    onOpenEditor = { navController.navigate(Routes.editor(it)) },
-                    onOpenTasks = { navController.navigate(Routes.TASKS) },
-                    onOpenReview = { navController.navigate(Routes.REVIEW) },
-                    onOpenFocus = { navController.navigate(Routes.FOCUS) },
-                    onOpenTemplates = { navController.navigate(Routes.TEMPLATES) },
-                    onOpenReport = { navController.navigate(Routes.MONTHLY_REPORT) }
-                )
-            }
-            composable(Routes.TASKS) {
-                TasksScreen(
-                    container = container,
-                    onOpenEditor = { navController.navigate(Routes.editor(it)) }
-                )
-            }
-            composable(Routes.CALENDAR) {
-                CalendarScreen(
-                    container = container,
-                    onOpenEditor = { navController.navigate(Routes.editor(it)) }
-                )
-            }
-            composable(Routes.ANALYTICS) {
-                AnalyticsScreen(container = container)
-            }
-            composable(Routes.MORE) {
-                MoreScreen(container = container, onOpen = { navController.navigate(it) })
-            }
-            composable(
-                Routes.REVIEW,
-                deepLinks = listOf(navDeepLink { uriPattern = "naplanner://review" })
-            ) {
-                DailyReviewScreen(container = container)
-            }
-            composable(Routes.GOALS) { GoalsScreen(container = container) }
-            composable(Routes.ACHIEVEMENTS) { AchievementsScreen(container = container) }
-            composable(Routes.SETTINGS) { SettingsScreen(container = container) }
-            composable(Routes.MONTHLY_REPORT) {
-                MonthlyReportScreen(container = container, onBack = { navController.popBackStack() })
-            }
-            composable(Routes.EXPORT) {
-                ExportScreen(container = container, onBack = { navController.popBackStack() })
-            }
-            composable(Routes.TEMPLATES) {
-                TemplatesScreen(container = container, onBack = { navController.popBackStack() })
-            }
-            composable(
-                Routes.FOCUS,
-                deepLinks = listOf(navDeepLink { uriPattern = "naplanner://focus" })
-            ) {
-                FocusScreen(
-                    container = container,
-                    onOpenSettings = { navController.navigate(Routes.FOCUS_SETTINGS) },
-                    onOpenAnalytics = { navController.navigate(Routes.FOCUS_ANALYTICS) }
-                )
-            }
-            composable(Routes.FOCUS_SETTINGS) {
-                FocusSettingsScreen(container = container, onBack = { navController.popBackStack() })
-            }
-            composable(Routes.FOCUS_ANALYTICS) {
-                FocusAnalyticsScreen(container = container, onBack = { navController.popBackStack() })
-            }
-            composable(Routes.WIDGETS_GUIDE) {
-                WidgetsGuideScreen(onBack = { navController.popBackStack() })
-            }
-            composable(
-                Routes.EDITOR,
-                arguments = listOf(
-                    navArgument("taskId") {
-                        type = NavType.LongType
-                        defaultValue = -1L
+    } else {
+        Scaffold(
+            bottomBar = {
+                if (showBottomBar) {
+                    NavigationBar {
+                        items.forEach { item ->
+                            NavigationBarItem(
+                                selected = currentRoute == item.route,
+                                onClick = { navigateTab(item.route) },
+                                icon = { Icon(item.icon, contentDescription = stringResource(item.labelRes)) },
+                                label = { Text(stringResource(item.labelRes)) }
+                            )
+                        }
                     }
-                )
-            ) { entry ->
-                val taskId = entry.arguments?.getLong("taskId") ?: -1L
-                TaskEditorScreen(
-                    container = container,
-                    taskId = taskId,
-                    onDone = { navController.popBackStack() }
-                )
+                }
             }
+        ) { padding ->
+            AppNavHost(container, navController, Modifier.padding(padding))
         }
+    }
+}
+
+@Composable
+private fun AppNavHost(
+    container: AppContainer,
+    navController: androidx.navigation.NavHostController,
+    modifier: Modifier = Modifier
+) {
+    NavHost(
+        navController = navController,
+        startDestination = Routes.DASHBOARD,
+        modifier = modifier,
+        // Screen-level motion: content rises gently into place and fades
+        // out quickly (vertical slides stay natural in RTL). Vertical
+        // transitions also keep the bottom bar visually anchored.
+        enterTransition = {
+            fadeIn(tween(NaMotion.Normal)) +
+                slideInVertically(tween(NaMotion.Normal)) { it / 12 }
+        },
+        exitTransition = { fadeOut(tween(NaMotion.Fast)) },
+        popEnterTransition = { fadeIn(tween(NaMotion.Normal)) },
+        popExitTransition = {
+            fadeOut(tween(NaMotion.Fast)) +
+                slideOutVertically(tween(NaMotion.Normal)) { it / 12 }
+        }
+    ) {
+        composable(Routes.DASHBOARD) {
+            DashboardScreen(
+                container = container,
+                onOpenEditor = { navController.navigate(Routes.editor(it)) },
+                onOpenTasks = { navController.navigate(Routes.TASKS) },
+                onOpenReview = { navController.navigate(Routes.REVIEW) },
+                onOpenFocus = { navController.navigate(Routes.FOCUS) },
+                onOpenTemplates = { navController.navigate(Routes.TEMPLATES) },
+                onOpenReport = { navController.navigate(Routes.MONTHLY_REPORT) },
+                onOpenPlan = { navController.navigate(Routes.PLAN) },
+                onOpenProfile = { navigateTabSafe(navController, Routes.MORE) }
+            )
+        }
+        composable(Routes.PLAN) {
+            PlanScreen(
+                container = container,
+                onOpenEditor = { navController.navigate(Routes.editor(it)) }
+            )
+        }
+        composable(Routes.TASKS) {
+            TasksScreen(
+                container = container,
+                onOpenEditor = { navController.navigate(Routes.editor(it)) }
+            )
+        }
+        composable(Routes.CALENDAR) {
+            CalendarScreen(
+                container = container,
+                onOpenEditor = { navController.navigate(Routes.editor(it)) }
+            )
+        }
+        composable(Routes.ANALYTICS) {
+            AnalyticsScreen(container = container)
+        }
+        composable(Routes.MORE) {
+            MoreScreen(container = container, onOpen = { navController.navigate(it) })
+        }
+        composable(
+            Routes.REVIEW,
+            deepLinks = listOf(navDeepLink { uriPattern = "naplanner://review" })
+        ) {
+            DailyReviewScreen(container = container)
+        }
+        composable(Routes.GOALS) { GoalsScreen(container = container) }
+        composable(Routes.ACHIEVEMENTS) { AchievementsScreen(container = container) }
+        composable(Routes.SETTINGS) { SettingsScreen(container = container) }
+        composable(Routes.MONTHLY_REPORT) {
+            MonthlyReportScreen(container = container, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.EXPORT) {
+            ExportScreen(container = container, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.TEMPLATES) {
+            TemplatesScreen(container = container, onBack = { navController.popBackStack() })
+        }
+        composable(
+            Routes.FOCUS,
+            deepLinks = listOf(navDeepLink { uriPattern = "naplanner://focus" })
+        ) {
+            FocusScreen(
+                container = container,
+                onOpenSettings = { navController.navigate(Routes.FOCUS_SETTINGS) },
+                onOpenAnalytics = { navController.navigate(Routes.FOCUS_ANALYTICS) }
+            )
+        }
+        composable(Routes.FOCUS_SETTINGS) {
+            FocusSettingsScreen(container = container, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.FOCUS_ANALYTICS) {
+            FocusAnalyticsScreen(container = container, onBack = { navController.popBackStack() })
+        }
+        composable(Routes.WIDGETS_GUIDE) {
+            WidgetsGuideScreen(onBack = { navController.popBackStack() })
+        }
+        composable(
+            Routes.EDITOR,
+            arguments = listOf(
+                navArgument("taskId") {
+                    type = NavType.LongType
+                    defaultValue = -1L
+                }
+            )
+        ) { entry ->
+            val taskId = entry.arguments?.getLong("taskId") ?: -1L
+            TaskEditorScreen(
+                container = container,
+                taskId = taskId,
+                onDone = { navController.popBackStack() }
+            )
+        }
+    }
+}
+
+/** Navigate to a top-level destination with tab semantics (state restored). */
+private fun navigateTabSafe(
+    navController: androidx.navigation.NavHostController,
+    route: String
+) {
+    navController.navigate(route) {
+        popUpTo(navController.graph.findStartDestination().id) { saveState = true }
+        launchSingleTop = true
+        restoreState = true
     }
 }
 

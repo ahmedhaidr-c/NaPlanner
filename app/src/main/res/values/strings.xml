@@ -674,4 +674,24 @@
     <string name="in_days">In %1$d days</string>
     <string name="undo">Undo</string>
     <string name="task_restored">Task restored</string>
+<string name="nav_plan">Plan</string>
+    <string name="nav_growth">Growth</string>
+    <string name="nav_focus">Focus</string>
+    <string name="nav_profile">Profile</string>
+    <string name="brand_tagline">Plan better. Grow further.</string>
+    <string name="profile_section_planning">Planning</string>
+    <string name="profile_section_reflection">Reflection</string>
+    <string name="profile_section_data">Data & Backup</string>
+    <string name="profile_section_general">General</string>
+    <string name="about_naplanner">About NaPlanner</string>
+    <string name="plan_mode_calendar">Calendar</string>
+    <string name="plan_mode_list">Tasks</string>
+    <string name="search_tasks">Search tasks…</string>
+    <string name="retry">Retry</string>
+    <string name="error_title">Something went wrong</string>
+    <string name="error_generic">We could not load this screen. Your data is safe — try again.</string>
+    <string name="your_week">Your week</string>
+    <string name="week_score_label">Weekly score</string>
+    <string name="focus_minutes_label">Focus time</string>
 </resources>
+

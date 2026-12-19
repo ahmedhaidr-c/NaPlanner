@@ -13,8 +13,8 @@ android {
         applicationId = "com.naplanner.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.2.0"
+        versionCode = 5
+        versionName = "3.0.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
