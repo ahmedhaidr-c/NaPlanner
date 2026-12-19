@@ -325,41 +325,47 @@ fun AnalyticsScreen(container: AppContainer) {
     var selectedHeatDay by remember { mutableStateOf<Long?>(null) }
     val locale = Locale.getDefault()
 
-    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_analytics)) }) }) { padding ->
+    Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_growth)) }) }) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
+            contentPadding = PaddingValues(
+                start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding,
+                end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding,
+                top = 4.dp,
+                bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL
+            ),
+            verticalArrangement = Arrangement.spacedBy(com.naplanner.app.presentation.theme.NaDimens.CardInnerSpacing)
         ) {
             // Period selector
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AnalyticsViewModel.Period.values().forEach { p ->
-                        FilterChip(
-                            selected = state.period == p,
-                            onClick = { vm.setPeriod(p) },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        when (p) {
-                                            AnalyticsViewModel.Period.DAY -> R.string.period_day
-                                            AnalyticsViewModel.Period.WEEK -> R.string.period_week
-                                            AnalyticsViewModel.Period.MONTH -> R.string.period_month
-                                            AnalyticsViewModel.Period.YEAR -> R.string.period_year
-                                        }
-                                    )
-                                )
+                com.naplanner.app.presentation.components.SegmentedControl(
+                    options = AnalyticsViewModel.Period.values().map { p ->
+                        stringResource(
+                            when (p) {
+                                AnalyticsViewModel.Period.DAY -> R.string.period_day
+                                AnalyticsViewModel.Period.WEEK -> R.string.period_week
+                                AnalyticsViewModel.Period.MONTH -> R.string.period_month
+                                AnalyticsViewModel.Period.YEAR -> R.string.period_year
                             }
                         )
-                    }
-                }
+                    },
+                    selectedIndex = AnalyticsViewModel.Period.values().indexOf(state.period),
+                    onSelect = { vm.setPeriod(AnalyticsViewModel.Period.values()[it]) }
+                )
             }
 
             // Ring + comparison
             item {
-                Surface(shape = RoundedCornerShape(24.dp), color = MaterialTheme.colorScheme.primaryContainer) {
+                Surface(
+                    shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
+                    color = MaterialTheme.colorScheme.surface,
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                    )
+                ) {
                     Row(
-                        modifier = Modifier.fillMaxWidth().padding(20.dp),
+                        modifier = Modifier.fillMaxWidth().padding(com.naplanner.app.presentation.theme.NaDimens.CardPadding),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         CircularProgressRing(
@@ -370,15 +376,14 @@ fun AnalyticsScreen(container: AppContainer) {
                             Text(
                                 stringResource(R.string.percent_fmt, (state.current.rate * 100).toInt()),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.primary
                             )
                         }
-                        Spacer(Modifier.width(18.dp))
+                        Spacer(Modifier.width(com.naplanner.app.presentation.theme.NaDimens.SpacingLG))
                         Column {
                             Text(
                                 stringResource(R.string.completion_rate),
-                                style = MaterialTheme.typography.titleSmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                style = MaterialTheme.typography.titleSmall
                             )
                             Spacer(Modifier.height(6.dp))
                             ComparisonChip(state.current.rate, state.previous.rate, state.previous.due)
@@ -386,7 +391,7 @@ fun AnalyticsScreen(container: AppContainer) {
                             Text(
                                 stringResource(R.string.of_tasks, state.current.completed, state.current.due),
                                 style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                     }
@@ -400,14 +405,14 @@ fun AnalyticsScreen(container: AppContainer) {
                         label = stringResource(R.string.completed_tasks),
                         value = "${state.current.completed}",
                         icon = Icons.Rounded.TrendingUp,
-                        tint = androidx.compose.ui.graphics.Color(0xFF16A34A),
+                        tint = MaterialTheme.extended.success,
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
                         label = stringResource(R.string.incomplete_tasks),
                         value = "${state.current.due - state.current.completed}",
                         icon = Icons.Rounded.TrendingDown,
-                        tint = androidx.compose.ui.graphics.Color(0xFFDC2626),
+                        tint = MaterialTheme.extended.error,
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
@@ -421,7 +426,7 @@ fun AnalyticsScreen(container: AppContainer) {
                         label = stringResource(R.string.tasks_overdue),
                         value = "${state.current.overdue}",
                         icon = Icons.Rounded.TrendingDown,
-                        tint = androidx.compose.ui.graphics.Color(0xFFEA580C),
+                        tint = MaterialTheme.extended.warning,
                         modifier = Modifier.weight(1f)
                     )
                 }
@@ -592,24 +597,24 @@ private fun ComparisonChip(current: Float, previous: Float, previousDue: Int = -
             Icon(
                 if (delta >= 0f) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
                 contentDescription = null,
-                tint = if (delta >= 0f) androidx.compose.ui.graphics.Color(0xFF16A34A)
-                else androidx.compose.ui.graphics.Color(0xFFDC2626),
+                tint = if (delta >= 0f) MaterialTheme.extended.success
+                else MaterialTheme.extended.error,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(4.dp))
         }
-        Text(label, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (hasPrev && delta >= 0f) MaterialTheme.extended.success else if (hasPrev) MaterialTheme.extended.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
 @Composable
 private fun ChartCard(title: String, content: @Composable () -> Unit) {
     Surface(
-        shape = RoundedCornerShape(20.dp),
+        shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
         color = MaterialTheme.colorScheme.surface,
-        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = androidx.compose.foundation.BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(com.naplanner.app.presentation.theme.NaDimens.CardPadding)) {
             Text(title, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             Spacer(Modifier.height(10.dp))
             content()
@@ -624,3 +629,4 @@ private fun InfoRow(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
+import com.naplanner.app.presentation.theme.extended
