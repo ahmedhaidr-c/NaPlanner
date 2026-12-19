@@ -107,7 +107,7 @@ fun AchievementsScreen(container: AppContainer) {
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, top = 4.dp, bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item { Text(stringResource(R.string.achievements_title), style = MaterialTheme.typography.headlineSmall) }
@@ -115,11 +115,11 @@ fun AchievementsScreen(container: AppContainer) {
         // ---- Personal records ----
         item {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(16.dp),
+                    modifier = Modifier.fillMaxWidth().padding(com.naplanner.app.presentation.theme.NaDimens.CardPadding),
                     horizontalArrangement = Arrangement.SpaceEvenly
                 ) {
                     RecordCell(
@@ -181,12 +181,12 @@ private fun RecordCell(label: String, value: String) {
 private fun AchievementCard(key: String, unlockedAt: Long?, progress: Int, target: Int) {
     val unlocked = unlockedAt != null
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
         color = if (unlocked) MaterialTheme.colorScheme.primaryContainer
         else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(14.dp),
+            modifier = Modifier.fillMaxWidth().padding(com.naplanner.app.presentation.theme.NaDimens.CardPadding),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Icon(

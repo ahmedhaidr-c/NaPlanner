@@ -248,7 +248,7 @@ fun TemplatesScreen(container: AppContainer, onBack: () -> Unit) {
             )
             Spacer(Modifier.height(8.dp))
             LazyRow(
-                contentPadding = PaddingValues(horizontal = 16.dp),
+                contentPadding = PaddingValues(horizontal = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 itemsIndexed(listOf(
@@ -274,7 +274,7 @@ fun TemplatesScreen(container: AppContainer, onBack: () -> Unit) {
                 )
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(16.dp),
+                    contentPadding = PaddingValues(start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, top = 4.dp, bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(state.templates, key = { it.id }) { t ->

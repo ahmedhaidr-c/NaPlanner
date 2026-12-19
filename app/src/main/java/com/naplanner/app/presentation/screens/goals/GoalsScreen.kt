@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Delete
@@ -81,6 +82,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
+import com.naplanner.app.presentation.theme.extended
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class GoalsViewModel(
@@ -177,8 +179,13 @@ fun GoalsScreen(container: AppContainer) {
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            contentPadding = PaddingValues(
+                start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding,
+                end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding,
+                top = 4.dp,
+                bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL
+            ),
+            verticalArrangement = Arrangement.spacedBy(com.naplanner.app.presentation.theme.NaDimens.CardInnerSpacing)
         ) {
             if (goalUis.isEmpty()) {
                 item {
@@ -268,11 +275,16 @@ private fun GoalCard(
     val daysLeft = goal.deadlineEpochDay?.let { (it - DateUtils.todayEpochDay()).toInt() }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
         color = if (achieved) MaterialTheme.colorScheme.primaryContainer
-        else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
+        else MaterialTheme.colorScheme.surface,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            if (achieved) androidx.compose.ui.graphics.Color.Transparent
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        )
     ) {
-        Column(Modifier.fillMaxWidth().padding(16.dp)) {
+        Column(Modifier.fillMaxWidth().padding(com.naplanner.app.presentation.theme.NaDimens.CardPadding)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(
                     Icons.Rounded.EmojiEvents,
@@ -296,7 +308,15 @@ private fun GoalCard(
                 }
             }
             Spacer(Modifier.height(6.dp))
-            LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
+            LinearProgressIndicator(
+                progress = { progress },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(8.dp)
+                    .clip(androidx.compose.foundation.shape.RoundedCornerShape(8.dp)),
+                color = if (achieved) MaterialTheme.extended.success else MaterialTheme.colorScheme.primary,
+                trackColor = MaterialTheme.colorScheme.surfaceVariant
+            )
             Spacer(Modifier.height(6.dp))
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(

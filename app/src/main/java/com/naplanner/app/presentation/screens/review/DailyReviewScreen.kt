@@ -200,7 +200,7 @@ fun DailyReviewScreen(container: AppContainer) {
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.daily_review)) }) }) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, top = 4.dp, bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             item {

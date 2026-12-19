@@ -77,6 +77,7 @@ import java.time.DayOfWeek
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import com.naplanner.app.presentation.theme.extended
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AnalyticsViewModel(
@@ -629,4 +630,3 @@ private fun InfoRow(label: String, value: String) {
         Text(value, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.primary)
     }
 }
-import com.naplanner.app.presentation.theme.extended

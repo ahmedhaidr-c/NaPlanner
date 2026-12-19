@@ -266,7 +266,7 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedd
     ) { padding ->
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, top = 4.dp, bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {

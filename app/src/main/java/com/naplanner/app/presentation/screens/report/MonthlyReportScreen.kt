@@ -264,7 +264,7 @@ fun MonthlyReportScreen(container: AppContainer, onBack: () -> Unit) {
 
         LazyColumn(
             modifier = Modifier.fillMaxSize().padding(padding),
-            contentPadding = PaddingValues(16.dp),
+            contentPadding = PaddingValues(start = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, end = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding, top = 4.dp, bottom = com.naplanner.app.presentation.theme.NaDimens.SpacingXXXL),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             // ===== 1. Cover =====

@@ -291,11 +291,19 @@ fun FocusScreen(container: AppContainer, onOpenSettings: () -> Unit, onOpenAnaly
 
                 val isPaused = active.status == FocusStatus.PAUSED
                 val progressAnimated by animateFloatAsState(state.progress, tween(600))
+                val ringPrimary = MaterialTheme.colorScheme.primary
+                val ringTertiary = MaterialTheme.colorScheme.tertiary
+                val ringBrush = androidx.compose.runtime.remember(ringPrimary, ringTertiary) {
+                    androidx.compose.ui.graphics.Brush.sweepGradient(
+                        listOf(ringPrimary, ringTertiary, ringPrimary)
+                    )
+                }
                 CircularProgressRing(
                     progress = progressAnimated,
                     modifier = Modifier.size(250.dp),
                     stroke = 16.dp,
-                    color = if (isPaused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary
+                    color = if (isPaused) MaterialTheme.colorScheme.outline else MaterialTheme.colorScheme.primary,
+                    progressBrush = if (isPaused) null else ringBrush
                 ) {
                     Column(horizontalAlignment = Alignment.CenterHorizontally) {
                         Text(
@@ -388,14 +396,31 @@ fun FocusScreen(container: AppContainer, onOpenSettings: () -> Unit, onOpenAnaly
                     Text(stringResource(R.string.focus_distracted))
                 }
 
-                // Pomodoro cycle info
+                // Pomodoro cycle info: visual dots + compact label
                 if (state.settings.sessionsBeforeLongBreak > 0) {
                     Spacer(Modifier.height(12.dp))
+                    val total = state.settings.sessionsBeforeLongBreak
+                    val current = state.completedPomodoros % total
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        repeat(total) { i ->
+                            val filled = i < current
+                            androidx.compose.foundation.layout.Box(
+                                Modifier
+                                    .size(if (i == current) 11.dp else 8.dp)
+                                    .background(
+                                        if (filled || i == current) MaterialTheme.colorScheme.primary
+                                        else MaterialTheme.colorScheme.surfaceVariant,
+                                        androidx.compose.foundation.shape.CircleShape
+                                    )
+                            )
+                        }
+                    }
+                    Spacer(Modifier.height(6.dp))
                     Text(
                         stringResource(
                             R.string.focus_session_of,
-                            state.completedPomodoros % state.settings.sessionsBeforeLongBreak + 1,
-                            state.settings.sessionsBeforeLongBreak
+                            current + 1,
+                            total
                         ),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
