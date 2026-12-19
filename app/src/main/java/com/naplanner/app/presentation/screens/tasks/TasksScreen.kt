@@ -129,18 +129,32 @@ class TasksViewModel(
 
     private val filter = MutableStateFlow(Filter.TODAY)
     private val categoryFilter = MutableStateFlow<Long?>(null)
+    private val query = MutableStateFlow("")
 
     // Single source of truth for the UI chips: survives rotation, so the
     // chips can never desync from the data after a config change.
     val filterState: kotlinx.coroutines.flow.StateFlow<Filter> = filter
     val categoryFilterState: kotlinx.coroutines.flow.StateFlow<Long?> = categoryFilter
 
+    /** Live search text (title contains, case-insensitive). */
+    val queryState: kotlinx.coroutines.flow.StateFlow<String> = query
+
+    fun setQuery(q: String) {
+        query.value = q
+    }
+
     val categories = metaRepo.observeCategories()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
 
-    val uiState = combine(filter, categoryFilter, tasksRepo.observeTasks()) { f, cat, tasks ->
-        Triple(f, cat, tasks)
-    }.flatMapLatest { (f, cat, tasks) ->
+    private data class ListParams(val f: Filter, val cat: Long?, val q: String, val tasks: List<Task>)
+
+    val uiState = combine(filter, categoryFilter, query, tasksRepo.observeTasks()) { f, cat, q, tasks ->
+        ListParams(f, cat, q, tasks)
+    }.flatMapLatest { p ->
+        val f = p.f
+        val cat = p.cat
+        val q = p.q
+        val tasks = p.tasks
         val today = DateUtils.todayEpochDay()
         val nowMin = DateUtils.nowMinutes()
         val window: Pair<Long, Long> = when (f) {
@@ -158,6 +172,7 @@ class TasksViewModel(
             val rows = occs.mapNotNull { occ ->
                 val task = tasks.firstOrNull { it.id == occ.taskId } ?: return@mapNotNull null
                 if (cat != null && task.categoryId != cat) return@mapNotNull null
+                if (q.isNotBlank() && !task.title.contains(q, ignoreCase = true)) return@mapNotNull null
                 val keep = when (f) {
                     Filter.TODAY -> occ.epochDay == today
                     Filter.UPCOMING -> occ.epochDay > today && occ.status == OccurrenceStatus.PENDING
@@ -290,6 +305,8 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
     val filter by vm.filterState.collectAsStateWithLifecycle()
     var categoryMenu by remember { mutableStateOf(false) }
     val selectedCategory by vm.categoryFilterState.collectAsStateWithLifecycle()
+    val query by vm.queryState.collectAsStateWithLifecycle()
+    var sortPriority by androidx.compose.runtime.saveable.rememberSaveable { mutableStateOf(false) }
 
     var lateConfirmOcc by remember { mutableStateOf<Occurrence?>(null) }
     var postponeOcc by remember { mutableStateOf<Occurrence?>(null) }
@@ -316,6 +333,22 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
         Column(
             modifier = Modifier.padding(padding).fillMaxSize()
         ) {
+            com.naplanner.app.presentation.components.SearchField(
+                value = query,
+                onValueChange = { vm.setQuery(it) },
+                placeholder = stringResource(R.string.search_tasks),
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
+            ) {
+                FilterChip(
+                    selected = sortPriority,
+                    onClick = { sortPriority = !sortPriority },
+                    label = { Text(stringResource(R.string.sort_by_priority)) }
+                )
+            }
             LazyRow(
                 contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -380,7 +413,14 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
             } else {
                 // Group once per data change — recompositions from dialogs or
                 // chips no longer re-run groupBy over the whole list.
-                val grouped = remember(state.rows) { state.rows.groupBy { it.occurrence.epochDay } }
+                val grouped = remember(state.rows, sortPriority) {
+                    state.rows
+                        .groupBy { it.occurrence.epochDay }
+                        .mapValues { (_, rows) ->
+                            if (sortPriority) rows.sortedByDescending { it.task.priority }
+                            else rows
+                        }
+                }
                 LazyColumn(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -596,14 +636,13 @@ private fun TaskRowItem(
     var menu by remember { mutableStateOf(false) }
 
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(10.dp),
+            modifier = Modifier.padding(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             AnimatedCheckbox(

@@ -689,9 +689,9 @@
     <string name="search_tasks">ابحث في المهام…</string>
     <string name="retry">إعادة المحاولة</string>
     <string name="error_title">حدث خطأ ما</string>
-    <string name="error_generic">لم نتمكن من تحميل هذه الشاشة. بياناتك بأمان — حاول مجدداً.</string>
     <string name="your_week">أسبوعك</string>
     <string name="week_score_label">نقاط الأسبوع</string>
     <string name="focus_minutes_label">وقت التركيز</string>
+    <string name="sort_by_priority">الأهمية أولاً</string>
 </resources>
 

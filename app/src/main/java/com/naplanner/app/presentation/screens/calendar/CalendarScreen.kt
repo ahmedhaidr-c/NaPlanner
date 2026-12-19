@@ -2,6 +2,7 @@
 
 package com.naplanner.app.presentation.screens.calendar
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -269,25 +270,19 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedd
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             item {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CalendarViewModel.ViewMode.values().forEach { m ->
-                        FilterChip(
-                            selected = state.mode == m,
-                            onClick = { vm.setMode(m) },
-                            label = {
-                                Text(
-                                    stringResource(
-                                        when (m) {
-                                            CalendarViewModel.ViewMode.MONTH -> R.string.view_month
-                                            CalendarViewModel.ViewMode.WEEK -> R.string.view_week
-                                            CalendarViewModel.ViewMode.YEAR -> R.string.view_year
-                                        }
-                                    )
-                                )
+                com.naplanner.app.presentation.components.SegmentedControl(
+                    options = CalendarViewModel.ViewMode.values().map { m ->
+                        stringResource(
+                            when (m) {
+                                CalendarViewModel.ViewMode.MONTH -> R.string.view_month
+                                CalendarViewModel.ViewMode.WEEK -> R.string.view_week
+                                                CalendarViewModel.ViewMode.YEAR -> R.string.view_year
                             }
                         )
-                    }
-                }
+                    },
+                    selectedIndex = CalendarViewModel.ViewMode.values().indexOf(state.mode),
+                    onSelect = { vm.setMode(CalendarViewModel.ViewMode.values()[it]) }
+                )
             }
 
             when (state.mode) {
@@ -324,22 +319,25 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedd
                     items(state.dayCells.chunked(7)) { week ->
                         Row(modifier = Modifier.fillMaxWidth()) {
                             week.forEach { cell ->
+                                val todayFill = cell.isToday
                                 Box(
                                     modifier = Modifier
                                         .weight(1f)
                                         .padding(2.dp)
                                         .size(46.dp)
+                                        .background(
+                                            when {
+                                                todayFill -> MaterialTheme.colorScheme.primary
+                                                cell.selected -> MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)
+                                                else -> androidx.compose.ui.graphics.Color.Transparent
+                                            },
+                                            CircleShape
+                                        )
                                         .border(
-                                            width = if (cell.isToday) 2.dp else 0.dp,
+                                            width = if (cell.selected && !todayFill) 2.dp else 0.dp,
                                             color = MaterialTheme.colorScheme.primary,
                                             shape = CircleShape
                                         )
-                                        .let { m ->
-                                            if (cell.selected) m.background(
-                                                MaterialTheme.colorScheme.primary.copy(alpha = 0.15f),
-                                                CircleShape
-                                            ) else m
-                                        }
                                         .clickable { vm.selectDay(cell.epochDay) },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -347,8 +345,11 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedd
                                         Text(
                                             DateUtils.localDate(cell.epochDay).dayOfMonth.toString(),
                                             style = MaterialTheme.typography.bodyMedium,
-                                            color = if (cell.inMonth) MaterialTheme.colorScheme.onSurface
-                                            else MaterialTheme.colorScheme.outline
+                                            color = when {
+                                                todayFill -> MaterialTheme.colorScheme.onPrimary
+                                                cell.inMonth -> MaterialTheme.colorScheme.onSurface
+                                                else -> MaterialTheme.colorScheme.outline
+                                            }
                                         )
                                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
                                             cell.dots.forEach { dot ->
@@ -373,12 +374,20 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedd
                 CalendarViewModel.ViewMode.WEEK -> {
                     items(state.weekDays) { (day, entries) ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = if (day.isToday) MaterialTheme.colorScheme.primaryContainer
-                            else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         ) {
                             Column(Modifier.fillMaxWidth().padding(12.dp)) {
-                                Row {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    if (day.isToday) {
+                                        Box(
+                                            Modifier
+                                                .size(8.dp)
+                                                .background(MaterialTheme.colorScheme.primary, CircleShape)
+                                        )
+                                        Spacer(Modifier.width(6.dp))
+                                    }
                                     Text(
                                         DateUtils.formatMediumDate(day.epochDay, locale),
                                         style = MaterialTheme.typography.titleSmall,
@@ -401,8 +410,9 @@ fun CalendarScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedd
                 CalendarViewModel.ViewMode.YEAR -> {
                     items(state.yearMonths) { (monthStart, stats) ->
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
+                            shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
+                            color = MaterialTheme.colorScheme.surface,
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f))
                         ) {
                             Column(Modifier.fillMaxWidth().padding(14.dp)) {
                                 Text(

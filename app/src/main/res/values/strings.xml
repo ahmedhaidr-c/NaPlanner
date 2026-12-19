@@ -681,7 +681,7 @@
     <string name="brand_tagline">Plan better. Grow further.</string>
     <string name="profile_section_planning">Planning</string>
     <string name="profile_section_reflection">Reflection</string>
-    <string name="profile_section_data">Data & Backup</string>
+    <string name="profile_section_data">Data &amp; Backup</string>
     <string name="profile_section_general">General</string>
     <string name="about_naplanner">About NaPlanner</string>
     <string name="plan_mode_calendar">Calendar</string>
@@ -689,9 +689,9 @@
     <string name="search_tasks">Search tasks…</string>
     <string name="retry">Retry</string>
     <string name="error_title">Something went wrong</string>
-    <string name="error_generic">We could not load this screen. Your data is safe — try again.</string>
     <string name="your_week">Your week</string>
     <string name="week_score_label">Weekly score</string>
     <string name="focus_minutes_label">Focus time</string>
+    <string name="sort_by_priority">Priority first</string>
 </resources>
 
