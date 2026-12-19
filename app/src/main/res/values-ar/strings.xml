@@ -669,4 +669,9 @@
     <string name="widget_guide_note">تتحدث الودجات عند تغيّر البيانات وبشكل دوري في الخلفية.</string>
     <string name="widget_no_tasks">لا مهام اليوم</string>
     <string name="widget_task_left_fmt">%1$d متبقية</string>
+    <string name="upcoming_preview">قادم</string>
+    <string name="tomorrow_word">غداً</string>
+    <string name="in_days">بعد %1$d يوم</string>
+    <string name="undo">تراجع</string>
+    <string name="task_restored">تمت استعادة المهمة</string>
 </resources>

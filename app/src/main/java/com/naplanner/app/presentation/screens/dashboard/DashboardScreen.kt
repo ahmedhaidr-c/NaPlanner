@@ -3,8 +3,8 @@ package com.naplanner.app.presentation.screens.dashboard
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -20,15 +20,15 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dashboard
+import androidx.compose.material.icons.rounded.Event
 import androidx.compose.material.icons.rounded.LocalFireDepartment
+import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.Timeline
 import androidx.compose.material.icons.rounded.TrendingUp
 import androidx.compose.material3.AlertDialog
@@ -47,20 +47,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.scale
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringArrayResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
-import androidx.lifecycle.viewModelScope
 import com.naplanner.app.R
 import com.naplanner.app.data.notification.NotificationHelper
 import com.naplanner.app.data.repository.AchievementService
@@ -78,11 +78,16 @@ import com.naplanner.app.domain.model.Task
 import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.ProductivityCalculator
 import com.naplanner.app.domain.util.StreakCalculator
+import com.naplanner.app.presentation.components.AnimatedCheckbox
+import com.naplanner.app.presentation.components.AnimatedNumber
 import com.naplanner.app.presentation.components.CircularProgressRing
 import com.naplanner.app.presentation.components.EmptyState
 import com.naplanner.app.presentation.components.StatCard
 import com.naplanner.app.presentation.components.hexColor
 import com.naplanner.app.presentation.components.minutesLabel
+import com.naplanner.app.presentation.theme.NaDimens
+import com.naplanner.app.presentation.theme.NaMotion
+import com.naplanner.app.presentation.theme.extended
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -109,6 +114,7 @@ class DashboardViewModel(
     data class UiState(
         val today: Long = com.naplanner.app.domain.util.DateUtils.todayEpochDay(),
         val rows: List<TaskRow> = emptyList(),
+        val upcoming: List<TaskRow> = emptyList(),
         val stats: DayStats? = null,
         val weekStats: PeriodStats = PeriodStats(),
         val streak: StreakInfo = StreakInfo(),
@@ -128,7 +134,7 @@ class DashboardViewModel(
 
     val uiState = dayTick.distinctUntilChanged().flatMapLatest { day ->
         combine(
-            tasksRepo.observeOccurrences(day - 13, day + 1),
+            tasksRepo.observeOccurrences(day - 13, day + 8),
             tasksRepo.observeTasks(),
             metaRepo.observeCategories(),
             settings.flow,
@@ -145,6 +151,12 @@ class DashboardViewModel(
                     }
                 }
                 .sortedBy { it.occurrence.startMinutes ?: 24 * 60 }
+            // Next 3 scheduled tasks after today — feeds the "Coming up"
+            // section without a second DB query (same 21-day window).
+            val upcomingRows = occs.filter { it.epochDay > today && it.status == OccurrenceStatus.PENDING }
+                .mapNotNull { o -> taskById[o.taskId]?.let { t -> TaskRow(t, o, t.categoryId?.let { catById[it] }) } }
+                .sortedWith(compareBy({ it.occurrence.epochDay }, { it.occurrence.startMinutes ?: 24 * 60 }))
+                .take(3)
             val stats = ProductivityCalculator.dayStats(occs, today, today, nowMin)
             val (ws, _) = DateUtils.weekRange(LocalDate.now(), s.weekStart)
             val weekStats = ProductivityCalculator.periodStats(occs, ws.toEpochDay(), today, today, nowMin)
@@ -152,6 +164,7 @@ class DashboardViewModel(
             UiState(
                 today = today,
                 rows = todayRows,
+                upcoming = upcomingRows,
                 stats = stats,
                 weekStats = weekStats,
                 streak = streak,
@@ -192,6 +205,7 @@ class DashboardViewModel(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun DashboardScreen(
     container: AppContainer,
@@ -228,15 +242,19 @@ fun DashboardScreen(
         else -> stringResource(R.string.good_night)
     }
     val quotes = stringArrayResource(R.array.motivational_quotes)
-    val quote = quotes[(state.today % quotes.size).toInt()]
+    // Selection is pure computation — remember it so recompositions of
+    // unrelated state (dialogs, chips) don't redo it.
+    val quote = remember(state.today, quotes) {
+        quotes[(state.today % quotes.size).toInt()]
+    }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        contentPadding = PaddingValues(NaDimens.ScreenPadding),
+        verticalArrangement = Arrangement.spacedBy(NaDimens.CardInnerSpacing)
     ) {
-        // Greeting + date
-        item {
+        // ---- Header: greeting + current date ----
+        item(key = "header") {
             Column {
                 Text(
                     if (state.userName.isBlank()) greeting
@@ -251,30 +269,37 @@ fun DashboardScreen(
             }
         }
 
-        // Animated daily ring
-        item {
+        // ---- Hero: circular completion indicator + animated counter ----
+        item(key = "hero") {
             val stats = state.stats
             val rate = stats?.rate ?: 0f
-            val animatedRate by animateFloatAsState(targetValue = rate, animationSpec = tween(900))
+            val primary = MaterialTheme.colorScheme.primary
+            val tertiary = MaterialTheme.colorScheme.tertiary
+            val ringBrush = remember(primary, tertiary) {
+                Brush.sweepGradient(
+                    listOf(primary, tertiary, primary)
+                )
+            }
             Surface(
-                shape = RoundedCornerShape(24.dp),
+                shape = RoundedCornerShape(NaDimens.RadiusXL),
                 color = MaterialTheme.colorScheme.primaryContainer
             ) {
                 Row(
-                    modifier = Modifier.fillMaxWidth().padding(20.dp),
+                    modifier = Modifier.fillMaxWidth().padding(NaDimens.CardPadding),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CircularProgressRing(
                         progress = rate,
                         modifier = Modifier.size(120.dp),
-                        color = MaterialTheme.colorScheme.primary,
+                        progressBrush = ringBrush,
                         trackColor = MaterialTheme.colorScheme.surfaceVariant
                     ) {
                         Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                stringResource(R.string.percent_fmt, (animatedRate * 100).toInt()),
+                            AnimatedNumber(
+                                target = (rate * 100).toInt(),
                                 style = MaterialTheme.typography.titleLarge,
-                                color = MaterialTheme.colorScheme.onPrimaryContainer
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                suffix = "%"
                             )
                             Text(
                                 stringResource(R.string.completion_label),
@@ -283,7 +308,7 @@ fun DashboardScreen(
                             )
                         }
                     }
-                    Spacer(Modifier.width(20.dp))
+                    Spacer(Modifier.width(NaDimens.SpacingXL))
                     Column(Modifier.weight(1f)) {
                         Text(
                             stringResource(R.string.today_progress),
@@ -297,7 +322,7 @@ fun DashboardScreen(
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
-                        Spacer(Modifier.height(10.dp))
+                        Spacer(Modifier.height(NaDimens.SpacingMD))
                         Button(onClick = onOpenTasks) {
                             Text(stringResource(R.string.today_tasks))
                         }
@@ -306,10 +331,84 @@ fun DashboardScreen(
             }
         }
 
-        // Stat cards
-        item {
+        // ---- Today's tasks (most important block: act in seconds) ----
+        item(key = "today_header") {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    stringResource(R.string.today_tasks),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.weight(1f)
+                )
+                IconButton(onClick = { onOpenEditor(-1L) }) {
+                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_task))
+                }
+            }
+        }
+
+        if (state.rows.isEmpty()) {
+            item(key = "today_empty") {
+                EmptyState(
+                    icon = Icons.Rounded.CheckCircle,
+                    title = stringResource(R.string.no_tasks_today),
+                    subtitle = stringResource(R.string.no_tasks_today_sub),
+                    actionLabel = stringResource(R.string.add_task),
+                    onAction = { onOpenEditor(-1L) }
+                )
+            }
+        } else {
+            items(state.rows, key = { it.occurrence.id }) { row ->
+                DashTaskRow(
+                    row = row,
+                    modifier = Modifier.animateItemPlacement(),
+                    onComplete = {
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        val occ = row.occurrence
+                        val overdue = ProductivityCalculator.isOverdue(
+                            occ, state.today, DateUtils.nowMinutes()
+                        )
+                        if (overdue) lateConfirm = occ else vm.completeOccurrence(occ.id, late = false)
+                    },
+                    onUncomplete = { vm.uncompleteOccurrence(row.occurrence.id) },
+                    onPostponeTomorrow = { vm.postpone(row.occurrence.id, state.today + 1) }
+                )
+            }
+            item(key = "review_link") {
+                TextButton(onClick = onOpenReview) {
+                    Text(stringResource(R.string.daily_review))
+                }
+            }
+        }
+
+        // ---- Upcoming preview (next 3 scheduled) ----
+        if (state.upcoming.isNotEmpty()) {
+            item(key = "upcoming_header") {
+                Text(
+                    stringResource(R.string.upcoming_preview),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+            items(state.upcoming, key = { "up_${it.occurrence.id}" }) { row ->
+                UpcomingRow(
+                    row = row,
+                    today = state.today,
+                    modifier = Modifier.animateItemPlacement(),
+                    onClick = { onOpenEditor(row.task.id) }
+                )
+            }
+            item(key = "upcoming_more") {
+                TextButton(onClick = onOpenTasks) {
+                    Text(stringResource(R.string.view_all))
+                }
+            }
+        }
+
+        // ---- Productivity statistics (semantic, dark-mode safe tints) ----
+        item(key = "stats") {
             val stats = state.stats
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(NaDimens.SpacingSM),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 StatCard(
                     label = stringResource(R.string.tasks_total),
                     value = "${stats?.due ?: 0}",
@@ -320,8 +419,8 @@ fun DashboardScreen(
                 StatCard(
                     label = stringResource(R.string.tasks_completed),
                     value = "${stats?.completed ?: 0}",
-                    icon = Icons.Rounded.Check,
-                    tint = androidx.compose.ui.graphics.Color(0xFF16A34A),
+                    icon = Icons.Rounded.CheckCircle,
+                    tint = MaterialTheme.extended.success,
                     modifier = Modifier.weight(1f)
                 )
                 StatCard(
@@ -335,15 +434,18 @@ fun DashboardScreen(
                     label = stringResource(R.string.tasks_overdue),
                     value = "${stats?.overdue ?: 0}",
                     icon = Icons.Rounded.TrendingUp,
-                    tint = androidx.compose.ui.graphics.Color(0xFFDC2626),
+                    tint = MaterialTheme.colorScheme.error,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
-        // Quick actions: Focus / Templates / Monthly Report
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+        // ---- Quick actions: Focus / Templates / Monthly Report ----
+        item(key = "quick_actions") {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(NaDimens.SpacingSM),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 QuickAction(
                     label = stringResource(R.string.more_focus),
                     icon = Icons.Rounded.Bolt,
@@ -365,19 +467,25 @@ fun DashboardScreen(
             }
         }
 
-        // Performance summary
-        item {
+        // ---- Weekly overview: score + streak + animated bar ----
+        item(key = "week_overview") {
+            val weekRate = state.weekStats.rate
+            val animatedWeekRate by animateFloatAsState(
+                targetValue = weekRate,
+                animationSpec = tween(NaMotion.RingFill),
+                label = "weekBar"
+            )
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(NaDimens.RadiusLG),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.5f)
             ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(NaDimens.CardPadding)) {
                     Text(
                         stringResource(R.string.performance_summary),
                         style = MaterialTheme.typography.titleMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(Modifier.height(8.dp))
+                    Spacer(Modifier.height(NaDimens.SpacingSM))
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
                             Text(
@@ -385,23 +493,24 @@ fun DashboardScreen(
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(
-                                stringResource(R.string.percent_fmt, ((state.stats?.rate ?: 0f) * 100).toInt()),
-                                style = MaterialTheme.typography.headlineSmall
+                            AnimatedNumber(
+                                target = ((state.stats?.rate ?: 0f) * 100).toInt(),
+                                style = MaterialTheme.typography.headlineSmall,
+                                color = MaterialTheme.extended.success
                             )
                         }
                         Surface(
-                            shape = RoundedCornerShape(14.dp),
+                            shape = RoundedCornerShape(NaDimens.RadiusMD),
                             color = MaterialTheme.colorScheme.primaryContainer
                         ) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                                modifier = Modifier.padding(horizontal = NaDimens.SpacingMD, vertical = 8.dp)
                             ) {
                                 Icon(
                                     Icons.Rounded.LocalFireDepartment,
                                     contentDescription = null,
-                                    tint = androidx.compose.ui.graphics.Color(0xFFEA580C)
+                                    tint = MaterialTheme.extended.warning
                                 )
                                 Spacer(Modifier.width(6.dp))
                                 Text(
@@ -412,80 +521,35 @@ fun DashboardScreen(
                             }
                         }
                     }
-                    Spacer(Modifier.height(10.dp))
+                    Spacer(Modifier.height(NaDimens.SpacingMD))
                     Text(
                         stringResource(R.string.weekly_progress),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                     LinearProgressIndicator(
-                        progress = { state.weekStats.rate },
+                        progress = { animatedWeekRate },
                         modifier = Modifier.fillMaxWidth()
                     )
                 }
             }
         }
 
-        // Quote
-        item {
+        // ---- Quote of the day ----
+        item(key = "quote") {
             Surface(
-                shape = RoundedCornerShape(20.dp),
+                shape = RoundedCornerShape(NaDimens.RadiusLG),
                 color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+                border = BorderStroke(NaDimens.StrokeThin, MaterialTheme.colorScheme.outlineVariant)
             ) {
-                Column(Modifier.fillMaxWidth().padding(16.dp)) {
+                Column(Modifier.fillMaxWidth().padding(NaDimens.CardPadding)) {
                     Text(
                         stringResource(R.string.quote_of_day),
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.primary
                     )
-                    Spacer(Modifier.height(4.dp))
+                    Spacer(Modifier.height(NaDimens.SpacingXS))
                     Text(quote, style = MaterialTheme.typography.bodyLarge)
-                }
-            }
-        }
-
-        // Today's tasks
-        item {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text(
-                    stringResource(R.string.today_tasks),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.weight(1f)
-                )
-                IconButton(onClick = { onOpenEditor(-1L) }) {
-                    Icon(Icons.Rounded.Add, contentDescription = stringResource(R.string.add_task))
-                }
-            }
-        }
-
-        if (state.rows.isEmpty()) {
-            item {
-                EmptyState(
-                    icon = Icons.Rounded.CheckCircle,
-                    title = stringResource(R.string.no_tasks_today),
-                    subtitle = stringResource(R.string.no_tasks_today_sub)
-                )
-            }
-        } else {
-            items(state.rows, key = { it.occurrence.id }) { row ->
-                DashTaskRow(
-                    row = row,
-                    onComplete = {
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        val occ = row.occurrence
-                        val overdue = ProductivityCalculator.isOverdue(
-                            occ, state.today, DateUtils.nowMinutes()
-                        )
-                        if (overdue) lateConfirm = occ else vm.completeOccurrence(occ.id, late = false)
-                    },
-                    onUncomplete = { vm.uncompleteOccurrence(row.occurrence.id) },
-                    onPostponeTomorrow = { vm.postpone(row.occurrence.id, state.today + 1) }
-                )
-            }
-            item {
-                TextButton(onClick = onOpenReview) {
-                    Text(stringResource(R.string.daily_review))
                 }
             }
         }
@@ -509,62 +573,40 @@ fun DashboardScreen(
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun DashTaskRow(
     row: DashboardViewModel.TaskRow,
+    modifier: Modifier = Modifier,
     onComplete: () -> Unit,
     onUncomplete: () -> Unit,
     onPostponeTomorrow: () -> Unit
 ) {
     val done = row.occurrence.status == OccurrenceStatus.COMPLETED
-    val scale by animateFloatAsState(
-        targetValue = if (done) 1.2f else 1f,
-        animationSpec = tween(300)
-    )
     Surface(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(NaDimens.RadiusMD),
         color = MaterialTheme.colorScheme.surface,
-        tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        tonalElevation = NaDimens.ElevationCard,
+        border = BorderStroke(NaDimens.StrokeThin, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
     ) {
         Row(
-            modifier = Modifier.fillMaxWidth().padding(10.dp),
+            modifier = Modifier.fillMaxWidth().padding(NaDimens.SpacingMD),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .border(
-                        2.dp,
-                        if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        CircleShape
-                    )
-                    .let { m ->
-                        if (done) m.background(
-                            MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
-                            CircleShape
-                        ) else m
-                    }
-                    .clickable { if (done) onUncomplete() else onComplete() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (done) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp).scale(scale)
-                    )
-                }
-            }
-            Spacer(Modifier.width(8.dp))
+            AnimatedCheckbox(
+                checked = done,
+                onToggle = { if (done) onUncomplete() else onComplete() },
+                contentDescription = stringResource(R.string.mark_done)
+            )
+            Spacer(Modifier.width(NaDimens.SpacingSM))
             Box(
                 Modifier
-                    .width(4.dp)
+                    .width(NaDimens.ColorBarWidth)
                     .height(44.dp)
                     .background(hexColor(row.task.colorHex), RoundedCornerShape(2.dp))
             )
-            Spacer(Modifier.width(10.dp))
+            Spacer(Modifier.width(NaDimens.SpacingMD))
             Column(Modifier.weight(1f)) {
                 Text(
                     row.task.title,
@@ -581,7 +623,7 @@ private fun DashTaskRow(
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.width(8.dp))
+                        Spacer(Modifier.width(NaDimens.SpacingSM))
                     }
                     row.category?.let {
                         Text(
@@ -593,10 +635,65 @@ private fun DashTaskRow(
                 }
             }
             if (row.occurrence.status == OccurrenceStatus.PENDING) {
-                TextButton(onClick = onPostponeTomorrow) {
-                    Text(stringResource(R.string.postpone_day))
+                IconButton(onClick = onPostponeTomorrow) {
+                    Icon(
+                        Icons.Rounded.Schedule,
+                        contentDescription = stringResource(R.string.postpone_label),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
+        }
+    }
+}
+
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+private fun UpcomingRow(
+    row: DashboardViewModel.TaskRow,
+    today: Long,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    val inDays = row.occurrence.epochDay - today
+    Surface(
+        shape = RoundedCornerShape(NaDimens.RadiusMD),
+        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f),
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable { onClick() }
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = NaDimens.SpacingMD, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Icon(
+                Icons.Rounded.Event,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(20.dp)
+            )
+            Spacer(Modifier.width(NaDimens.SpacingMD))
+            Column(Modifier.weight(1f)) {
+                Text(
+                    row.task.title,
+                    style = MaterialTheme.typography.titleSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    DateUtils.formatMediumDate(row.occurrence.epochDay, Locale.getDefault()) +
+                        (row.occurrence.startMinutes?.let { " • ${minutesLabel(it)}" } ?: ""),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            Text(
+                if (inDays == 1L) stringResource(R.string.tomorrow_word)
+                else stringResource(R.string.in_days, inDays.toInt()),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.primary
+            )
         }
     }
 }
@@ -609,16 +706,16 @@ private fun QuickAction(
     onClick: () -> Unit
 ) {
     Surface(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(NaDimens.RadiusLG),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = modifier.clickable { onClick() }
     ) {
         Column(
-            Modifier.fillMaxWidth().padding(vertical = 14.dp),
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
             Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer)
-            Spacer(Modifier.height(4.dp))
+            Spacer(Modifier.height(NaDimens.SpacingXS))
             Text(
                 label,
                 style = MaterialTheme.typography.labelSmall,

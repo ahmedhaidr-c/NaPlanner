@@ -6,6 +6,10 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.Locale
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -55,6 +59,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
@@ -64,6 +69,7 @@ import com.naplanner.app.R
 import com.naplanner.app.domain.model.Category
 import com.naplanner.app.domain.model.Priority
 import com.naplanner.app.domain.util.DateUtils
+import com.naplanner.app.presentation.theme.NaDimens
 
 val PALETTE = listOf(
     "#2563EB", "#7C3AED", "#DB2777", "#DC2626", "#EA580C",
@@ -121,11 +127,67 @@ fun defaultCategoryName(iconKey: String): String = stringResource(
 fun categoryDisplayName(category: Category): String =
     if (category.isCustom) category.name else defaultCategoryName(category.iconKey)
 
+/**
+ * Animated task checkbox — the single most-tapped control in the app.
+ *
+ * Motion design (deliberately cheap — two floats, one color, no allocations
+ * per frame):
+ *  - The border & tint cross-fade between outline / primary.
+ *  - The check glyph springs in/out (scale 0 -> 1 with a bouncy spring).
+ * Used by Dashboard rows and Tasks rows so completing a task feels identical
+ * everywhere.
+ */
+@Composable
+fun AnimatedCheckbox(
+    checked: Boolean,
+    onToggle: () -> Unit,
+    modifier: Modifier = Modifier,
+    size: androidx.compose.ui.unit.Dp = NaDimens.CheckboxSize,
+    checkedColor: Color = MaterialTheme.colorScheme.primary,
+    uncheckedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
+    contentDescription: String? = null
+) {
+    val borderColor by animateColorAsState(
+        targetValue = if (checked) checkedColor else uncheckedColor,
+        label = "checkboxBorder"
+    )
+    val fillColor by animateColorAsState(
+        targetValue = if (checked) checkedColor.copy(alpha = 0.14f) else Color.Transparent,
+        label = "checkboxFill"
+    )
+    val checkScale by animateFloatAsState(
+        targetValue = if (checked) 1f else 0f,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        label = "checkScale"
+    )
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(fillColor, CircleShape)
+            .border(NaDimens.StrokeThick, borderColor, CircleShape)
+            .clickable { onToggle() },
+        contentAlignment = Alignment.Center
+    ) {
+        // Keep the icon composed (cheap) and only animate its scale so the
+        // layout never re-measures during the pop.
+        if (checkScale > 0.01f) {
+            androidx.compose.material3.Icon(
+                Icons.Rounded.Check,
+                contentDescription = contentDescription,
+                tint = checkedColor,
+                modifier = Modifier
+                    .size(size * 0.62f)
+                    .scale(checkScale)
+            )
+        }
+    }
+}
+
 @Composable
 fun StatCard(label: String, value: String, icon: ImageVector, tint: Color, modifier: Modifier = Modifier) {
     Surface(
         modifier = modifier,
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(NaDimens.RadiusMD),
         color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f)
     ) {
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
@@ -151,19 +213,36 @@ fun SectionHeader(title: String, modifier: Modifier = Modifier) {
     )
 }
 
+/**
+ * Polished empty state: a soft tinted circle cradles the icon so the screen
+ * never reads as "broken", plus a short message and an optional action.
+ */
 @Composable
-fun EmptyState(icon: ImageVector, title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+fun EmptyState(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    modifier: Modifier = Modifier,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null
+) {
     Column(
         modifier = modifier.fillMaxWidth().padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Icon(
-            icon,
-            contentDescription = null,
-            tint = MaterialTheme.colorScheme.outline,
-            modifier = Modifier.size(44.dp)
-        )
-        Spacer(Modifier.height(10.dp))
+        Box(
+            modifier = Modifier.size(88.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f), CircleShape),
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                icon,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(40.dp)
+            )
+        }
+        Spacer(Modifier.height(14.dp))
         Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
         if (subtitle != null) {
             Spacer(Modifier.height(4.dp))
@@ -173,6 +252,12 @@ fun EmptyState(icon: ImageVector, title: String, subtitle: String? = null, modif
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center
             )
+        }
+        if (actionLabel != null && onAction != null) {
+            Spacer(Modifier.height(14.dp))
+            androidx.compose.material3.Button(onClick = onAction) {
+                Text(actionLabel)
+            }
         }
     }
 }

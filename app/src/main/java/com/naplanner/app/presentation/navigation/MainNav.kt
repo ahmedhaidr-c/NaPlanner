@@ -4,6 +4,11 @@ import android.Manifest
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CalendarMonth
@@ -50,6 +55,7 @@ import com.naplanner.app.presentation.screens.tasks.TaskEditorScreen
 import com.naplanner.app.presentation.screens.tasks.TasksScreen
 import com.naplanner.app.presentation.screens.templates.TemplatesScreen
 import com.naplanner.app.presentation.screens.widgets.WidgetsGuideScreen
+import com.naplanner.app.presentation.theme.NaMotion
 import com.naplanner.app.presentation.theme.NaPlannerTheme
 
 object Routes {
@@ -121,7 +127,20 @@ private fun MainNav(container: AppContainer) {
         NavHost(
             navController = navController,
             startDestination = Routes.DASHBOARD,
-            modifier = Modifier.padding(padding)
+            modifier = Modifier.padding(padding),
+            // Screen-level motion: content rises gently into place and fades
+            // out quickly (vertical slides stay natural in RTL). Vertical
+            // transitions also keep the bottom bar visually anchored.
+            enterTransition = {
+                fadeIn(tween(NaMotion.Normal)) +
+                    slideInVertically(tween(NaMotion.Normal)) { it / 12 }
+            },
+            exitTransition = { fadeOut(tween(NaMotion.Fast)) },
+            popEnterTransition = { fadeIn(tween(NaMotion.Normal)) },
+            popExitTransition = {
+                fadeOut(tween(NaMotion.Fast)) +
+                    slideOutVertically(tween(NaMotion.Normal)) { it / 12 }
+            }
         ) {
             composable(Routes.DASHBOARD) {
                 DashboardScreen(

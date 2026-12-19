@@ -6,7 +6,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.provides
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
@@ -28,6 +31,7 @@ private val LightColors = lightColorScheme(
     surfaceVariant = Color(0xFFE8EDF5),
     onSurfaceVariant = Color(0xFF475569),
     outline = Color(0xFFCBD5E1),
+    outlineVariant = Color(0xFFE2E8F0),
     error = Color(0xFFDC2626),
     onError = Color(0xFFFFFFFF),
     errorContainer = Color(0xFFFEE2E2),
@@ -51,11 +55,65 @@ private val DarkColors = darkColorScheme(
     surfaceVariant = Color(0xFF223047),
     onSurfaceVariant = Color(0xFF94A3B8),
     outline = Color(0xFF3B4A63),
+    outlineVariant = Color(0xFF223047),
     error = Color(0xFFF87171),
     onError = Color(0xFF2D0A0A),
     errorContainer = Color(0xFF5B1D1D),
     onErrorContainer = Color(0xFFFECACA)
 )
+
+/**
+ * Semantic colors Material3 does not ship (success / warning / info).
+ * Screens read them via [MaterialTheme.extended] — never raw hex values —
+ * so completed items, streak flames and overdue warnings keep a guaranteed
+ * contrast ratio in BOTH light and dark mode.
+ */
+data class ExtendedColors(
+    val success: Color,
+    val onSuccess: Color,
+    val successContainer: Color,
+    val onSuccessContainer: Color,
+    val warning: Color,
+    val onWarning: Color,
+    val warningContainer: Color,
+    val onWarningContainer: Color,
+    val info: Color,
+    val onInfo: Color
+)
+
+private val ExtendedColorsLight = ExtendedColors(
+    success = SuccessLight,
+    onSuccess = OnSuccessLight,
+    successContainer = SuccessContainerLight,
+    onSuccessContainer = OnSuccessContainerLight,
+    warning = WarningLight,
+    onWarning = OnWarningLight,
+    warningContainer = WarningContainerLight,
+    onWarningContainer = OnWarningContainerLight,
+    info = InfoLight,
+    onInfo = OnInfoLight
+)
+
+private val ExtendedColorsDark = ExtendedColors(
+    success = SuccessDark,
+    onSuccess = OnSuccessDark,
+    successContainer = SuccessContainerDark,
+    onSuccessContainer = OnSuccessContainerDark,
+    warning = WarningDark,
+    onWarning = OnWarningDark,
+    warningContainer = WarningContainerDark,
+    onWarningContainer = OnWarningContainerDark,
+    info = InfoDark,
+    onInfo = OnInfoDark
+)
+
+val LocalExtendedColors = staticCompositionLocalOf { ExtendedColorsLight }
+
+/** Accessor: MaterialTheme.extended.success / .warning / .info … */
+val MaterialTheme.extended: ExtendedColors
+    @Composable
+    @ReadOnlyComposable
+    get() = LocalExtendedColors.current
 
 @Composable
 fun NaPlannerTheme(themeMode: String = "system", content: @Composable () -> Unit) {
@@ -71,9 +129,13 @@ fun NaPlannerTheme(themeMode: String = "system", content: @Composable () -> Unit
             WindowCompat.getInsetsController(window, view).isAppearanceLightStatusBars = !darkTheme
         }
     }
-    MaterialTheme(
-        colorScheme = if (darkTheme) DarkColors else LightColors,
-        typography = AppTypography,
-        content = content
-    )
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalExtendedColors provides if (darkTheme) ExtendedColorsDark else ExtendedColorsLight
+    ) {
+        MaterialTheme(
+            colorScheme = if (darkTheme) DarkColors else LightColors,
+            typography = AppTypography,
+            content = content
+        )
+    }
 }

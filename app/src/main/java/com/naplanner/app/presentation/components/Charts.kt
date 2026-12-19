@@ -18,9 +18,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -34,6 +32,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathMeasure
 import androidx.compose.ui.graphics.StrokeCap
@@ -43,8 +42,14 @@ import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
-/** Animated circular progress ring with a center slot (percentage, counters...). */
+/** Animated circular progress ring with a center slot (percentage, counters...).
+ *
+ *  [progressBrush] optionally paints the progress arc with a multi-hue sweep
+ *  gradient (premium hero rings) instead of a flat color; the caller still
+ *  controls the palette so the identity stays blue-first.
+ */
 @Composable
 fun CircularProgressRing(
     progress: Float,
@@ -52,6 +57,7 @@ fun CircularProgressRing(
     stroke: Dp = 12.dp,
     color: Color = MaterialTheme.colorScheme.primary,
     trackColor: Color = MaterialTheme.colorScheme.surfaceVariant,
+    progressBrush: Brush? = null,
     centerContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val target = progress.coerceIn(0f, 1f)
@@ -70,14 +76,50 @@ fun CircularProgressRing(
                 topLeft = topLeft, size = arcSize,
                 style = Stroke(strokePx, cap = StrokeCap.Round)
             )
-            drawArc(
-                color = color, startAngle = -90f, sweepAngle = 360f * animated, useCenter = false,
-                topLeft = topLeft, size = arcSize,
-                style = Stroke(strokePx, cap = StrokeCap.Round)
-            )
+            if (progressBrush != null) {
+                drawArc(
+                    brush = progressBrush, startAngle = -90f, sweepAngle = 360f * animated, useCenter = false,
+                    topLeft = topLeft, size = arcSize,
+                    style = Stroke(strokePx, cap = StrokeCap.Round)
+                )
+            } else {
+                drawArc(
+                    color = color, startAngle = -90f, sweepAngle = 360f * animated, useCenter = false,
+                    topLeft = topLeft, size = arcSize,
+                    style = Stroke(strokePx, cap = StrokeCap.Round)
+                )
+            }
         }
         centerContent()
     }
+}
+
+/**
+ * Animated numeric counter (percentages, scores, streaks).
+ *
+ * The number eases toward the target and is reformatted every frame, so the
+ * hero percentage "counts up" instead of jumping. Uses an Animatable keyed on
+ * the target only — it does NOT restart when the parent recomposes, which was
+ * the old bug with re-entering animations.
+ */
+@Composable
+fun AnimatedNumber(
+    target: Int,
+    modifier: Modifier = Modifier,
+    style: androidx.compose.ui.text.TextStyle = MaterialTheme.typography.titleLarge,
+    color: Color = Color.Unspecified,
+    suffix: String = ""
+) {
+    val counter = remember { Animatable(target.toFloat()) }
+    LaunchedEffect(target) {
+        counter.animateTo(target.toFloat(), tween(700, easing = FastOutSlowInEasing))
+    }
+    Text(
+        text = counter.value.roundToInt().toString() + suffix,
+        style = style,
+        color = if (color == Color.Unspecified) MaterialTheme.colorScheme.onSurface else color,
+        modifier = modifier
+    )
 }
 
 /**

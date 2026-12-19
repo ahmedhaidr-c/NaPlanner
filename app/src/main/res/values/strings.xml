@@ -669,4 +669,9 @@
     <string name="widget_guide_note">Widgets refresh when data changes and periodically in the background.</string>
     <string name="widget_no_tasks">No tasks today</string>
     <string name="widget_task_left_fmt">%1$d left</string>
+    <string name="upcoming_preview">Coming up</string>
+    <string name="tomorrow_word">Tomorrow</string>
+    <string name="in_days">In %1$d days</string>
+    <string name="undo">Undo</string>
+    <string name="task_restored">Task restored</string>
 </resources>

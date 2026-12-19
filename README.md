@@ -12,7 +12,7 @@ An offline-first Android app for task management, recurring tasks, productivity 
 
 | Area | What you get |
 | --- | --- |
-| Dashboard | Time-aware greeting, animated completion ring, live stats (total/completed/remaining/overdue), today's tasks with one-tap completion, weekly progress, streak, quick actions (Focus / Templates / Monthly Report) |
+| Dashboard | Time-aware greeting, gradient hero ring with animated percentage counter, live stats (total/completed/remaining/overdue with semantic colors), today's tasks with one-tap animated completion, upcoming preview (next 3 scheduled), weekly overview with animated progress bar, streak, quick actions (Focus / Templates / Monthly Report), quote of the day |
 | Task management | Full editor: description, start/end time, duration, priority (Low/Medium/High/Urgent), categories, colors, notes, reminders, subtasks |
 | Recurring tasks | Daily / weekly (selected weekdays) / monthly / yearly / custom interval. Every occurrence is a separate record: history is never overwritten |
 | Calendar | Month grid with category dots, week view, year overview with monthly rates, tap any day for its details and completion rate |
@@ -45,6 +45,16 @@ An offline-first Android app for task management, recurring tasks, productivity 
 - Pomodoro long breaks fire after a configurable number of completed sessions.
 - These rules are covered by unit tests (`FocusEngineTest`).
 
+## Design system & motion | نظام التصميم والحركة
+
+- **Tokens**: one source of truth for spacing, corner radii, strokes, elevations, touch targets (`NaDimens`) and animation durations (`NaMotion`) — no per-screen magic numbers.
+- **Semantic colors**: `MaterialTheme.extended` provides success / warning / info pairs with light AND dark variants, so completed items, streak flames and warnings keep contrast in every theme.
+- **Task completion**: shared `AnimatedCheckbox` (border + fill cross-fade, springy check pop) used identically on Dashboard and Tasks.
+- **Lists**: `animateItemPlacement` on task rows — completing/postponing moves cards smoothly instead of teleporting.
+- **Counters**: `AnimatedNumber` eases percentages/scores; the hero ring can paint with a sweep-gradient brush.
+- **Navigation**: fade + gentle vertical slide screen transitions (RTL-safe by design).
+- **Safety net**: Snackbar + Undo restores a deleted task with its subtasks in one Room transaction.
+
 ## Architecture | البنية
 
 Clean-ish architecture with MVVM, manual DI (no Hilt for faster builds):
@@ -60,6 +70,9 @@ app/src/main/java/com/naplanner/app/
 Tables (v2, Room migration 1→2 preserves all user data): `tasks`, `occurrences`, `subtasks`, `categories`, `goals`, `daily_reviews`, `review_items`, `achievements`, `productivity_history`, `monthly_reflections`, `export_history`, `task_templates`, `template_tasks`, `focus_sessions`, `focus_interruptions`. User settings live in DataStore Preferences. Notifications are scheduled through `AlarmManager` from occurrence data (documented engineering decision).
 
 ## Build | البناء
+
+Current version: **2.2.0** (versionCode 4).
+
 
 - CI builds the APK on every push to `main` and publishes it to the **Releases** page (`dev-build` prerelease) — no local setup needed.
 - To build locally: open the project in Android Studio (the Gradle wrapper is committed by CI), or run `gradle assembleDebug` with JDK 17.

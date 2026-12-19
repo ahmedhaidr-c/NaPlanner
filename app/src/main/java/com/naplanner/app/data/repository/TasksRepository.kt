@@ -175,6 +175,42 @@ class TasksRepository(
         Unit
     }
 
+    /**
+     * Restores a task deleted moments ago (the delete-undo flow).
+     * insertTask uses REPLACE, so re-inserting with the ORIGINAL id brings
+     * the same task back (occurrences/subtasks were cascade-deleted and are
+     * re-created here). Must run in the same transaction to keep the undo
+     * atomic.
+     */
+    suspend fun restoreTask(task: Task, subtasks: List<Subtask>) = inTransaction {
+        dao.insertTask(task.toEntity())
+        dao.deleteSubtasksOf(task.id)
+        subtasks.filter { it.title.isNotBlank() }.forEachIndexed { index, s ->
+            dao.insertSubtask(s.toEntity(taskIdIn = task.id, positionIn = index))
+        }
+        if (task.isRecurring && task.recurrence != com.naplanner.app.domain.model.RecurrenceType.NONE) {
+            val today = DateUtils.todayEpochDay()
+            val dates = RecurrenceEngine.datesFor(task, today, today + 90)
+            if (dates.isNotEmpty()) {
+                dao.insertOccurrences(dates.map {
+                    OccurrenceEntity(taskId = task.id, epochDay = it, startMinutes = task.startMinutes, endMinutes = task.endMinutes)
+                })
+            }
+        } else {
+            if (dao.occurrenceForTaskDay(task.id, task.anchorEpochDay) == null) {
+                dao.insertOccurrence(
+                    OccurrenceEntity(
+                        taskId = task.id,
+                        epochDay = task.anchorEpochDay,
+                        startMinutes = task.startMinutes,
+                        endMinutes = task.endMinutes
+                    )
+                )
+            }
+        }
+        Unit
+    }
+
     suspend fun markMissedBefore(today: Long): Int = dao.markMissedBefore(today)
 
     /** Creates upcoming occurrences for recurring tasks within [days] ahead. */

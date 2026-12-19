@@ -4,9 +4,8 @@ package com.naplanner.app.presentation.screens.tasks
 
 import android.widget.Toast
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,7 +26,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
-import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
@@ -44,11 +42,16 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,14 +76,17 @@ import com.naplanner.app.data.local.entity.SubtaskCountRow
 import com.naplanner.app.data.repository.AchievementService
 import com.naplanner.app.data.repository.MetaRepository
 import com.naplanner.app.data.repository.TasksRepository
+import com.naplanner.app.data.widget.WidgetUpdater
 import com.naplanner.app.di.AppContainer
 import com.naplanner.app.domain.model.Category
 import com.naplanner.app.domain.model.Occurrence
 import com.naplanner.app.domain.model.OccurrenceStatus
 import com.naplanner.app.domain.model.Priority
+import com.naplanner.app.domain.model.Subtask
 import com.naplanner.app.domain.model.Task
 import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.ProductivityCalculator
+import com.naplanner.app.presentation.components.AnimatedCheckbox
 import com.naplanner.app.presentation.components.ConfirmDialog
 import com.naplanner.app.presentation.components.DatePickerField
 import com.naplanner.app.presentation.components.EmptyState
@@ -102,7 +108,8 @@ import java.util.Locale
 class TasksViewModel(
     private val tasksRepo: TasksRepository,
     private val metaRepo: MetaRepository,
-    private val achievements: AchievementService
+    private val achievements: AchievementService,
+    private val widgetUpdater: WidgetUpdater? = null
 ) : ViewModel() {
 
     enum class Filter { TODAY, UPCOMING, COMPLETED, OVERDUE, ALL }
@@ -204,17 +211,54 @@ class TasksViewModel(
         viewModelScope.launch { tasksRepo.setPriority(taskId, priority) }
     }
 
+    // ---- Undo-able delete ----
+    /** Snapshot needed to restore a deleted task (with its subtasks). */
+    data class DeletedTask(val task: Task, val subtasks: List<Subtask>)
+
+    private val _deleteEvents = MutableStateFlow<DeletedTask?>(null)
+
+    /** Emits a snapshot right after a task was deleted (drives the Undo snackbar). */
+    val deleteEvents: kotlinx.coroutines.flow.StateFlow<DeletedTask?> = _deleteEvents
+
+    fun deleteTaskWithUndo(task: Task) {
+        viewModelScope.launch {
+            val subtasks = tasksRepo.subtasksOf(task.id)
+            tasksRepo.deleteTask(task.id)
+            widgetUpdater?.updateAll()
+            _deleteEvents.value = DeletedTask(task, subtasks)
+        }
+    }
+
+    /** Re-inserts the task (same id — REPLACE strategy) plus its subtasks. */
+    fun restoreTask(deleted: DeletedTask) {
+        viewModelScope.launch {
+            tasksRepo.restoreTask(deleted.task, deleted.subtasks)
+            widgetUpdater?.updateAll()
+            clearDeleteEvent()
+        }
+    }
+
+    fun clearDeleteEvent() {
+        _deleteEvents.value = null
+    }
+
     fun deleteTask(taskId: Long) {
         viewModelScope.launch { tasksRepo.deleteTask(taskId) }
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
     val vm: TasksViewModel = viewModel(
         factory = viewModelFactory {
             initializer {
-                TasksViewModel(container.tasksRepository, container.metaRepository, container.achievementService)
+                TasksViewModel(
+                    container.tasksRepository,
+                    container.metaRepository,
+                    container.achievementService,
+                    container.widgetUpdater
+                )
             }
         }
     )
@@ -222,6 +266,26 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
     val categories by vm.categories.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
+    val snackbarHostState = remember { SnackbarHostState() }
+
+    // Undo-able deletion: the snackbar holds the deleted snapshot; tapping
+    // Undo restores task + subtasks (same ids), dismiss just forgets it.
+    val deleteEvents by vm.deleteEvents.collectAsStateWithLifecycle()
+    LaunchedEffect(deleteEvents) {
+        val deleted = deleteEvents ?: return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = context.getString(R.string.task_deleted),
+            actionLabel = context.getString(R.string.undo),
+            duration = SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            vm.restoreTask(deleted)
+            val restoreMsg = context.getString(R.string.task_restored)
+            snackbarHostState.showSnackbar(message = restoreMsg)
+        } else {
+            vm.clearDeleteEvent()
+        }
+    }
 
     val filter by vm.filterState.collectAsStateWithLifecycle()
     var categoryMenu by remember { mutableStateOf(false) }
@@ -238,6 +302,7 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
 
     Scaffold(
         topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_tasks)) }) },
+        snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         floatingActionButton = {
             ExtendedFloatingActionButton(
                 onClick = { onOpenEditor(-1L) },
@@ -306,15 +371,19 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
                 EmptyState(
                     icon = Icons.Rounded.CheckCircle,
                     title = stringResource(R.string.empty_tasks),
-                    subtitle = stringResource(R.string.empty_tasks_sub)
+                    subtitle = stringResource(R.string.empty_tasks_sub),
+                    actionLabel = stringResource(R.string.add_task),
+                    onAction = { onOpenEditor(-1L) }
                 )
             } else {
+                // Group once per data change — recompositions from dialogs or
+                // chips no longer re-run groupBy over the whole list.
+                val grouped = remember(state.rows) { state.rows.groupBy { it.occurrence.epochDay } }
                 LazyColumn(
                     contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 4.dp, bottom = 96.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    val grouped = state.rows.groupBy { it.occurrence.epochDay }
                     grouped.forEach { (day, rows) ->
                         item(key = "header_$day") {
                             Text(
@@ -328,6 +397,7 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
                         items(rows, key = { it.occurrence.id }) { row ->
                             TaskRowItem(
                                 row = row,
+                                modifier = Modifier.animateItemPlacement(),
                                 onComplete = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     val occ = row.occurrence
@@ -467,9 +537,8 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit) {
             message = stringResource(R.string.delete_task_confirm),
             confirmLabel = stringResource(R.string.delete),
             onConfirm = {
-                vm.deleteTask(task.id)
+                vm.deleteTaskWithUndo(task)
                 deleteTask = null
-                Toast.makeText(context, R.string.task_deleted, Toast.LENGTH_SHORT).show()
             },
             onDismiss = { deleteTask = null }
         )
@@ -508,9 +577,11 @@ private fun statusLabel(s: OccurrenceStatus): String = stringResource(
     }
 )
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun TaskRowItem(
     row: TasksViewModel.TaskRow,
+    modifier: Modifier = Modifier,
     onComplete: () -> Unit,
     onUncomplete: () -> Unit,
     onEdit: () -> Unit,
@@ -526,35 +597,18 @@ private fun TaskRowItem(
         shape = RoundedCornerShape(16.dp),
         color = MaterialTheme.colorScheme.surface,
         tonalElevation = 1.dp,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = modifier
     ) {
         Row(
             modifier = Modifier.padding(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            Box(
-                modifier = Modifier
-                    .size(32.dp)
-                    .border(
-                        width = 2.dp,
-                        color = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-                        shape = CircleShape
-                    )
-                    .let { m ->
-                        if (done) m.background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), CircleShape) else m
-                    }
-                    .clickable { if (done) onUncomplete() else onComplete() },
-                contentAlignment = Alignment.Center
-            ) {
-                if (done) {
-                    Icon(
-                        Icons.Rounded.Check,
-                        contentDescription = stringResource(R.string.mark_done),
-                        tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                }
-            }
+            AnimatedCheckbox(
+                checked = done,
+                onToggle = { if (done) onUncomplete() else onComplete() },
+                contentDescription = stringResource(R.string.mark_done)
+            )
             Spacer(Modifier.width(8.dp))
             Box(
                 Modifier

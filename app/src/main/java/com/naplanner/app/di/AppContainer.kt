@@ -64,6 +64,9 @@ class AppContainer(context: Context) {
 
     fun onAppStart() {
         appScope.launch {
+            // Binder call — create channels once, off the main thread (the
+            // no-op-if-exists semantics make this safe on every process start).
+            notificationHelper.ensureChannels()
             metaRepository.ensureSeedCategories()
             templateRepository.ensurePrebuiltTemplates()
             tasksRepository.extendRecurringOccurrences(14)
