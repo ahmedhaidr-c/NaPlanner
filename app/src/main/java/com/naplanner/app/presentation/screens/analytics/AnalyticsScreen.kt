@@ -327,6 +327,14 @@ fun AnalyticsScreen(container: AppContainer) {
     val locale = Locale.getDefault()
 
     Scaffold(topBar = { TopAppBar(title = { Text(stringResource(R.string.nav_growth)) }) }) { padding ->
+        if (!state.loaded) {
+            // Skeleton loading — the analytics pipeline crunches local data on
+            // the first emission; this keeps the first paint structured.
+            com.naplanner.app.presentation.components.LoadingRows(
+                rows = 5,
+                modifier = Modifier.padding(padding)
+            )
+        } else {
         LazyColumn(
             modifier = Modifier.padding(padding).fillMaxSize(),
             contentPadding = PaddingValues(
@@ -413,7 +421,7 @@ fun AnalyticsScreen(container: AppContainer) {
                         label = stringResource(R.string.incomplete_tasks),
                         value = "${state.current.due - state.current.completed}",
                         icon = Icons.Rounded.TrendingDown,
-                        tint = MaterialTheme.extended.error,
+                        tint = MaterialTheme.colorScheme.error,
                         modifier = Modifier.weight(1f)
                     )
                     StatCard(
@@ -566,6 +574,7 @@ fun AnalyticsScreen(container: AppContainer) {
                 }
             }
         }
+        }
     }
 }
 
@@ -599,12 +608,12 @@ private fun ComparisonChip(current: Float, previous: Float, previousDue: Int = -
                 if (delta >= 0f) Icons.Rounded.TrendingUp else Icons.Rounded.TrendingDown,
                 contentDescription = null,
                 tint = if (delta >= 0f) MaterialTheme.extended.success
-                else MaterialTheme.extended.error,
+                else MaterialTheme.colorScheme.error,
                 modifier = Modifier.size(18.dp)
             )
             Spacer(Modifier.width(4.dp))
         }
-        Text(label, style = MaterialTheme.typography.labelLarge, color = if (hasPrev && delta >= 0f) MaterialTheme.extended.success else if (hasPrev) MaterialTheme.extended.error else MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(label, style = MaterialTheme.typography.labelLarge, color = if (hasPrev && delta >= 0f) MaterialTheme.extended.success else if (hasPrev) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

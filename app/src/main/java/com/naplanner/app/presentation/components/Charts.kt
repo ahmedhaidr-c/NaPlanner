@@ -61,9 +61,10 @@ fun CircularProgressRing(
     centerContent: @Composable BoxScope.() -> Unit = {}
 ) {
     val target = progress.coerceIn(0f, 1f)
+    val reduced = com.naplanner.app.presentation.theme.rememberReducedMotion()
     val animated by animateFloatAsState(
         targetValue = target,
-        animationSpec = tween(durationMillis = 900, easing = FastOutSlowInEasing)
+        animationSpec = tween(durationMillis = if (reduced) 0 else 900, easing = FastOutSlowInEasing)
     )
     Box(modifier = modifier, contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
@@ -111,8 +112,10 @@ fun AnimatedNumber(
     suffix: String = ""
 ) {
     val counter = remember { Animatable(target.toFloat()) }
+    val reduced = com.naplanner.app.presentation.theme.rememberReducedMotion()
     LaunchedEffect(target) {
-        counter.animateTo(target.toFloat(), tween(700, easing = FastOutSlowInEasing))
+        if (reduced) counter.snapTo(target.toFloat())
+        else counter.animateTo(target.toFloat(), tween(700, easing = FastOutSlowInEasing))
     }
     Text(
         text = counter.value.roundToInt().toString() + suffix,

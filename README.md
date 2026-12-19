@@ -1,8 +1,8 @@
 # NaPlanner
 
-**Plan your day. Complete your tasks. Track your growth. Become better every day.**
+**Plan better. Grow further.**
 
-خطّط يومك. أنجز مهامك. تابع تطوّرك. وكن أفضل كل يوم.
+خطّط أفضل. ونمُ أكثر.
 
 An offline-first Android app for task management, recurring tasks, productivity analytics, daily reviews, goals and personal growth tracking. Built with Kotlin, Jetpack Compose, Material 3 and Room.
 
@@ -47,12 +47,17 @@ An offline-first Android app for task management, recurring tasks, productivity 
 
 ## Design system & motion | نظام التصميم والحركة
 
-- **Tokens**: one source of truth for spacing, corner radii, strokes, elevations, touch targets (`NaDimens`) and animation durations (`NaMotion`) — no per-screen magic numbers.
+- **Modern Premium identity**: exact brand palettes — light (#2563EB primary, #F7F9FC background, #16A36A success, #D99013 warning, #DC4C64 error) and a designed dark scheme (#60A5FA, #0B1220, #34D399, #FBBF24, #FB7185) that is NOT a simple inversion: surfaces step up in brightness so layered cards stay readable.
+- **Typography**: bundled **Inter** (Latin) + **IBM Plex Sans Arabic** (Arabic), 4 weights each, offline from the APK. The family switches with the app locale; statistics use tabular figures so animated counters never jitter.
+- **Tokens**: one source of truth for spacing (4/8/12/16/20/24/32), corner radii (14dp buttons, 18dp cards, 24dp sheets), strokes, elevations, touch targets (`NaDimens`) and animation durations per interaction class (`NaMotion`) — no per-screen magic numbers.
+- **Component library** (`NaComponents.kt`): PrimaryButton (with loading state), SecondaryButton, NaFab, PriorityChip, CategoryChip, TimeChip, StatisticCard (gradient tiles), ProgressCard, NaSectionHeader, TaskRowCard (the one task row used everywhere), SearchField, SegmentedControl (RTL-safe), WeekDateSelector (reference-image week strip), skeleton loading rows, ErrorState, SettingGroupCard/SettingRow, NaDivider.
+- **Navigation IA**: 5 product tabs — Home / Plan / Growth / Focus / Profile. Plan merges the interactive calendar and the task list under one segmented control. Focus is immersive (no bottom bar). Tablets (≥600dp) get a NavigationRail.
 - **Semantic colors**: `MaterialTheme.extended` provides success / warning / info pairs with light AND dark variants, so completed items, streak flames and warnings keep contrast in every theme.
 - **Task completion**: shared `AnimatedCheckbox` (border + fill cross-fade, springy check pop) used identically on Dashboard and Tasks.
 - **Lists**: `animateItemPlacement` on task rows — completing/postponing moves cards smoothly instead of teleporting.
 - **Counters**: `AnimatedNumber` eases percentages/scores; the hero ring can paint with a sweep-gradient brush.
 - **Navigation**: fade + gentle vertical slide screen transitions (RTL-safe by design).
+- **Reduce Motion**: when the user disables system animations, key animations (checkbox, ring fill, counters, screen transitions) collapse to their final state instead of playing.
 - **Safety net**: Snackbar + Undo restores a deleted task with its subtasks in one Room transaction.
 
 ## Architecture | البنية
@@ -71,7 +76,7 @@ Tables (v2, Room migration 1→2 preserves all user data): `tasks`, `occurrences
 
 ## Build | البناء
 
-Current version: **2.2.0** (versionCode 4).
+Current version: **3.0.0** (versionCode 5) — Complete Premium Design System & Full UI/UX Redesign.
 
 
 - CI builds the APK on every push to `main` and publishes it to the **Releases** page (`dev-build` prerelease) — no local setup needed.

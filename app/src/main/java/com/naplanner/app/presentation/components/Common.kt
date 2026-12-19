@@ -147,17 +147,22 @@ fun AnimatedCheckbox(
     uncheckedColor: Color = MaterialTheme.colorScheme.onSurfaceVariant,
     contentDescription: String? = null
 ) {
+    // Reduce Motion: cross-fades collapse to instant state changes.
+    val reduced = com.naplanner.app.presentation.theme.rememberReducedMotion()
     val borderColor by animateColorAsState(
         targetValue = if (checked) checkedColor else uncheckedColor,
+        animationSpec = if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(180),
         label = "checkboxBorder"
     )
     val fillColor by animateColorAsState(
         targetValue = if (checked) checkedColor.copy(alpha = 0.14f) else Color.Transparent,
+        animationSpec = if (reduced) androidx.compose.animation.core.snap() else androidx.compose.animation.core.tween(180),
         label = "checkboxFill"
     )
     val checkScale by animateFloatAsState(
         targetValue = if (checked) 1f else 0f,
-        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
+        animationSpec = if (reduced) androidx.compose.animation.core.snap()
+        else spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMedium),
         label = "checkScale"
     )
     Box(

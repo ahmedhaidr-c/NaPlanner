@@ -274,7 +274,7 @@ fun TaskEditorScreen(container: AppContainer, taskId: Long, onDone: () -> Unit) 
                 .padding(padding)
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp),
+                .padding(horizontal = com.naplanner.app.presentation.theme.NaDimens.ScreenPadding),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Spacer(Modifier.height(4.dp))
@@ -440,7 +440,7 @@ fun TaskEditorScreen(container: AppContainer, taskId: Long, onDone: () -> Unit) 
             Text(stringResource(R.string.subtasks_label), style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary)
             form.subtasks.forEachIndexed { index, subtask ->
                 Surface(
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusButton),
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp)) {
