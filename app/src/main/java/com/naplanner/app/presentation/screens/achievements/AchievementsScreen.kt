@@ -24,6 +24,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -44,8 +45,10 @@ import com.naplanner.app.di.AppContainer
 import com.naplanner.app.domain.util.AchievementKeys
 import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.StreakCalculator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import java.text.DateFormat
 import java.util.Date
@@ -55,6 +58,7 @@ class AchievementsViewModel(
     private val metaRepo: MetaRepository
 ) : ViewModel() {
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val unlocked: Map<String, Long> = emptyMap(),
         val longestStreak: Int = 0,
@@ -93,6 +97,8 @@ class AchievementsViewModel(
             progressStreak30 = streaks.longest.coerceAtMost(30),
             loaded = true
         )
+        // Achievement/streak evaluation loops run off the main thread.
+        .flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 }
 

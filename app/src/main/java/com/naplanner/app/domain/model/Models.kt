@@ -1,5 +1,7 @@
 package com.naplanner.app.domain.model
 
+import androidx.compose.runtime.Immutable
+
 enum class Priority { LOW, MEDIUM, HIGH, URGENT }
 
 enum class TaskStatus { ACTIVE, UPCOMING, IN_PROGRESS, COMPLETED, MISSED, POSTPONED, CANCELLED }
@@ -18,6 +20,8 @@ enum class GoalStatus { ACTIVE, PAUSED, ACHIEVED }
  * The recurring task definition. Occurrences are the real execution records.
  * Editing a task never touches past occurrences, so history is preserved.
  */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class Task(
     val id: Long = 0L,
     val title: String,
@@ -43,6 +47,8 @@ data class Task(
 )
 
 /** One dated execution record of a task. Each completion is logged here exactly once. */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class Occurrence(
     val id: Long = 0L,
     val taskId: Long,
@@ -54,6 +60,8 @@ data class Occurrence(
     val actualMinutes: Int = 0
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class Subtask(
     val id: Long = 0L,
     val taskId: Long = 0L,
@@ -62,6 +70,8 @@ data class Subtask(
     val position: Int = 0
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class Category(
     val id: Long = 0L,
     val name: String,
@@ -70,6 +80,8 @@ data class Category(
     val isCustom: Boolean = false
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class Goal(
     val id: Long = 0L,
     val title: String,
@@ -85,6 +97,8 @@ data class Goal(
     val createdAtEpochDay: Long = 0L
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class DailyReview(
     val epochDay: Long,
     val plannedCount: Int,
@@ -99,6 +113,8 @@ data class DailyReview(
     val createdAt: Long = 0L
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class ReviewItem(
     val id: Long = 0L,
     val reviewEpochDay: Long,
@@ -108,6 +124,8 @@ data class ReviewItem(
     val reasonText: String = ""
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class AppSettings(
     val userName: String = "",
     val avatarPath: String = "",
@@ -121,6 +139,8 @@ data class AppSettings(
     val calendarSystem: String = "gregorian"
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class DayStats(
     val epochDay: Long,
     val completed: Int,
@@ -133,6 +153,8 @@ data class DayStats(
     val hasData: Boolean get() = due > 0
 }
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class PeriodStats(
     val completed: Int = 0,
     val due: Int = 0,
@@ -143,14 +165,20 @@ data class PeriodStats(
     val rate: Float get() = if (due == 0) 0f else completed.toFloat() / due
 }
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class StreakInfo(val current: Int = 0, val longest: Int = 0)
 
 /** A display row: a task joined with one of its occurrences. */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class TaskItem(val task: Task, val occurrence: Occurrence)
 
 // ==================== Monthly report ====================
 
 /** Personal reflection answers for one month, stored in the DB. */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class MonthlyReflection(
     val year: Int,
     val month: Int,
@@ -163,6 +191,8 @@ data class MonthlyReflection(
 )
 
 /** One month of computed statistics for the Monthly Life Report. */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class MonthReport(
     val year: Int,
     val month: Int,
@@ -187,6 +217,8 @@ data class MonthReport(
     val monthHighlight: MonthHighlight = MonthHighlight()
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class CategoryMonthStat(
     val categoryId: Long?,
     val name: String,
@@ -196,6 +228,8 @@ data class CategoryMonthStat(
 )
 
 /** Data-derived insights. Every field is null when the data cannot support it. */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class MonthInsights(
     val mostProductiveDay: Long? = null,        // epochDay with best rate (5+ due)
     val leastProductiveDay: Long? = null,       // epochDay with worst rate (5+ due)
@@ -209,6 +243,8 @@ data class MonthInsights(
 )
 
 /** Numeric highlights shown on the achievements section of the report. */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class MonthHighlight(
     val completedTasks: Int = 0,
     val focusMinutes: Int = 0,
@@ -221,6 +257,8 @@ data class MonthHighlight(
 // ==================== Templates ====================
 
 /** A reusable task or routine (a group of tasks under one name). */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class Template(
     val id: Long = 0L,
     val name: String,
@@ -237,6 +275,8 @@ data class Template(
     val tasks: List<TemplateTask> = emptyList()
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class TemplateTask(
     val id: Long = 0L,
     val templateId: Long = 0L,
@@ -249,6 +289,8 @@ data class TemplateTask(
 )
 
 /** A task ready to be created from a template (after user adjustments). */
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class PendingTemplateTask(
     val templateTask: TemplateTask,
     val title: String,
@@ -268,6 +310,8 @@ enum class DistractionReason { PHONE, SOCIAL_MEDIA, NOTIFICATIONS, EXTERNAL, THO
 
 enum class FocusSound { SILENCE, RAIN, WHITE_NOISE, NATURE, FIREPLACE }
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class FocusSession(
     val id: Long = 0L,
     val taskId: Long? = null,
@@ -288,6 +332,8 @@ data class FocusSession(
     val focusMinutes: Float get() = focusMillis / 60000f
 }
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class FocusStats(
     val totalFocusMillis: Long = 0L,
     val dailyFocusMillis: Long = 0L,
@@ -302,6 +348,8 @@ data class FocusStats(
     val dailySeries: List<Pair<Long, Float>> = emptyList()
 )
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class FocusSettings(
     val focusMinutes: Int = 25,
     val shortBreakMinutes: Int = 5,
@@ -317,6 +365,8 @@ data class FocusSettings(
 
 // ==================== Export history ====================
 
+/** Immutable value type — lets the Compose compiler skip recompositions. */
+@Immutable
 data class ExportRecord(
     val id: Long = 0L,
     val format: String,
