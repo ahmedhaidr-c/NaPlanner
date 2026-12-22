@@ -13,14 +13,44 @@ android {
         applicationId = "com.naplanner.app"
         minSdk = 29
         targetSdk = 34
-        versionCode = 5
-        versionName = "3.0.0"
+        versionCode = 6
+        versionName = "3.1.0"
         vectorDrawables { useSupportLibrary = true }
     }
 
+    // Stable dev-distribution signing key. The keystore travels base64-encoded
+    // in the repository (app/signing/naplanner-dev.jks.b64) and is materialized
+    // here, so every build — local or CI — is signed with the SAME key. This is
+    // what lets each new APK install directly over the previous one instead of
+    // failing with "App not installed". It is a dev-distribution key only; a
+    // Play Store release must use a separate, privately stored key.
+    val devKeystore = file("$projectDir/signing/naplanner-dev.jks")
+    if (!devKeystore.exists()) {
+        val encoded = file("$projectDir/signing/naplanner-dev.jks.b64")
+        if (encoded.exists()) {
+            devKeystore.parentFile.mkdirs()
+            devKeystore.writeBytes(java.util.Base64.getDecoder().decode(encoded.readText().trim()))
+        }
+    }
+
+    signingConfigs {
+        if (devKeystore.exists()) {
+            create("napdev") {
+                storeFile = devKeystore
+                storePassword = "napdev2026"
+                keyAlias = "naplanner"
+                keyPassword = "napdev2026"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            if (devKeystore.exists()) signingConfig = signingConfigs.getByName("napdev")
+        }
         release {
             isMinifyEnabled = false
+            if (devKeystore.exists()) signingConfig = signingConfigs.getByName("napdev")
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         }
     }

@@ -20,3 +20,4 @@ dependencyResolutionManagement {
 }
 rootProject.name = "NaPlanner"
 include(":app")
+include(":benchmark")
