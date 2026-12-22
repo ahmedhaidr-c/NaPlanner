@@ -44,6 +44,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -77,8 +78,10 @@ import com.naplanner.app.presentation.components.hexColor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -91,6 +94,7 @@ class GoalsViewModel(
     private val weekStartKey: suspend () -> String = { "sat" }
 ) : ViewModel() {
 
+    @Immutable  // stable UI model — skippable recomposition
     data class GoalUi(val goal: Goal, val current: Double)
 
     val uiState = combine(
@@ -119,6 +123,8 @@ class GoalsViewModel(
                 emit(uis to categories)
             }
         }
+        // Per-goal completion counting stays off the main thread.
+        .flowOn(Dispatchers.Default)
         .stateIn(
             viewModelScope,
             SharingStarted.WhileSubscribed(5000),

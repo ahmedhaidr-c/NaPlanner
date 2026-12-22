@@ -29,6 +29,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -59,10 +60,12 @@ import com.naplanner.app.domain.model.ReviewItem
 import com.naplanner.app.domain.model.Task
 import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.ProductivityCalculator
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -76,6 +79,7 @@ class ReviewViewModel(
 
     data class Row(val task: Task, val occurrence: Occurrence, val category: Category?)
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val today: Long = com.naplanner.app.domain.util.DateUtils.todayEpochDay(),
         val incomplete: List<Row> = emptyList(),
@@ -140,6 +144,8 @@ class ReviewViewModel(
                 loaded = true
             )
         }
+        // Review assembly (history filtering, day stats) stays off main.
+        .flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun save(
