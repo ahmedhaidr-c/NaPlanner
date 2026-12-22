@@ -121,9 +121,10 @@ class TemplatesViewModel(
             else -> filtered.filter { !it.isPrebuilt }
         }
         UiState(templates = visible, search = s, tab = t)
-        // Template sorting/filtering stays off the main thread.
-        .flowOn(Dispatchers.Default)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
+    }
+    // Template sorting/filtering stays off the main thread.
+    .flowOn(Dispatchers.Default)
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     /** Resolves prebuilt resource keys through the APP context, so search
      * matches what the user actually reads (Arabic included). */
