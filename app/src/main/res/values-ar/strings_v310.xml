@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speed_dial_expand">إجراءات سريعة</string>
+    <string name="close_menu">إغلاق القائمة</string>
+    <string name="start_focus">بدء التركيز</string>
+    <string name="selection_count">تم تحديد %1$d</string>
+    <string name="selection_complete">إكمال المحدد</string>
+    <string name="selection_delete">حذف المحدد</string>
+    <string name="selection_clear">إلغاء التحديد</string>
+    <string name="tasks_deleted_count">تم حذف %1$d مهمة</string>
+</resources>

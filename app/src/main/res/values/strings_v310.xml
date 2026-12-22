@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="speed_dial_expand">Quick actions</string>
+    <string name="close_menu">Close menu</string>
+    <string name="start_focus">Start focus</string>
+    <string name="selection_count">%1$d selected</string>
+    <string name="selection_complete">Complete selected</string>
+    <string name="selection_delete">Delete selected</string>
+    <string name="selection_clear">Clear selection</string>
+    <string name="tasks_deleted_count">%1$d tasks deleted</string>
+</resources>

@@ -12,7 +12,7 @@ measurements, not guesses.
 | 1 | All statistics pipelines ran on the **main thread** | `DashboardViewModel`, `TasksViewModel`, `CalendarViewModel`, `GoalsViewModel`, `AchievementsViewModel`, `DailyReviewViewModel`, `TemplatesViewModel` | `stateIn(viewModelScope…)` collects on `Dispatchers.Main`; every combine/map (filtering 21-day occurrences, `ProductivityCalculator` day/period stats, streaks, sorting, grouping) executed between frames, exactly when a tab re-subscribes its flows | Added `.flowOn(Dispatchers.Default)` to every heavy upstream — only the final `UiState` value lands on the main thread |
 | 2 | Quadratic row building | `TasksViewModel` | `tasks.firstOrNull { it.id == occ.taskId }` inside `occs.mapNotNull` — O(tasks × occurrences) on main thread | Precomputed `associateBy` map → linear |
 | 3 | Unstable list-item models | `domain/model/Models.kt` + nested `TaskRow`/`UiState` classes | `Task.weeklyDays: Set`, `UiState: List` properties make the Compose compiler infer the classes unstable → row composables can't be skipped on unrelated recomposition | `@Immutable` on all 24 domain models + the per-screen row/state classes |
-| 4 | Ephemeral debug signing on CI | `.github/workflows/android-build.yml` | Every CI run generated a fresh `~/.android/debug.keystore` → each APK had a different signature → Android refuses updates ("App not installed") | Committed dev keystore (base64) + `signingConfigs.napdev`; CI builds a **signed release APK** — all future builds install over each other |
+| 4 | Ephemeral debug signing on CI | CI runner | Every CI run generated a fresh `~/.android/debug.keystore` → each APK had a different signature → Android refuses updates ("App not installed") | Committed dev keystore (base64, decoded by Gradle) + `signingConfigs.napdev`; BOTH debug and release builds now sign with the SAME stable key — every new APK installs over the previous one |
 
 Navigation itself was already correct (`popUpTo(start){saveState=true}`,
 `launchSingleTop`, `restoreState=true`), and ViewModels survive tab switches, so
@@ -38,12 +38,13 @@ same frame as the new screen's first composition.
 
 The `:benchmark` module contains the requested scenarios: cold startup, tab
 round trip (Home→Plan→Growth→Focus→Home), task-list scrolling, opening the
-task editor, and completing a task.
+task editor, and completing a task. The module is OPT-IN — enable it with a
+Gradle property so normal builds stay untouched:
 
 ```
 # on a real device, screen on, app in English locale
-./gradlew :app:installRelease :benchmark:installAndroidTest
-./gradlew :benchmark:connectedAndroidTest
+./gradlew -PincludeBenchmarks=true :app:installRelease :benchmark:installAndroidTest
+./gradlew -PincludeBenchmarks=true :benchmark:connectedAndroidTest
 ```
 
 FrameTimingMetric reports janky-frame counts and over-run frame durations.
@@ -56,3 +57,13 @@ may be claimed without these runs — benchmark results depend on the device.
 is a **dev-distribution key committed on purpose**: it guarantees every
 dev-build APK installs over the previous one. It must NOT be used for a Play
 Store release — generate a separate, privately stored key for that.
+
+## 5. CI note
+
+CI (`.github/workflows/android-build.yml`) currently publishes the DEBUG
+variant APK — since v3.1.0 the debug build is signed with the stable napdev
+key too, so updates install over each other. To switch CI to the slimmer
+signed RELEASE APK, edit the workflow: `gradle :app:assembleRelease
+:app:testDebugUnitTest` and publish `app/build/outputs/apk/release/*.apk`
+(the bot connection cannot modify workflow files itself — GitHub Apps need
+the "workflows" permission for that).

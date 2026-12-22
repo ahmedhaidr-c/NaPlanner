@@ -20,4 +20,10 @@ dependencyResolutionManagement {
 }
 rootProject.name = "NaPlanner"
 include(":app")
-include(":benchmark")
+
+// The benchmark module is opt-in so default builds (CI, Android Studio
+// sync) stay lean and never compile instrumentation code accidentally:
+// run benchmarks with -PincludeBenchmarks=true (see PERFORMANCE.md).
+if (providers.gradleProperty("includeBenchmarks").getOrElse("false").toBoolean()) {
+    include(":benchmark")
+}
