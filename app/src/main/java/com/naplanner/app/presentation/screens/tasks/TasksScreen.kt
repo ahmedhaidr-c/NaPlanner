@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -553,7 +554,12 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
                             // pause while multi-selecting so taps stay precise.
                             val dismissState = rememberSwipeToDismissBoxState(
                                 confirmValueChange = { value ->
-                                    when (value) {
+                                    // Gestures pause while multi-selecting so taps
+                                    // stay precise (replaces the removed
+                                    // gesturesEnabled parameter).
+                                    if (selection.isNotEmpty()) {
+                                        false
+                                    } else when (value) {
                                         SwipeToDismissBoxValue.StartToEnd -> {
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             val occ = row.occurrence
@@ -578,7 +584,6 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
                             SwipeToDismissBox(
                                 state = dismissState,
                                 modifier = Modifier.animateItemPlacement(),
-                                gesturesEnabled = selection.isEmpty(),
                                 backgroundContent = {
                                     val bgColor = when (dismissState.targetValue) {
                                         SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.extended.success
