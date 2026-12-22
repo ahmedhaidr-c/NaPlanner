@@ -23,6 +23,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Dashboard
@@ -39,6 +40,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -78,7 +80,10 @@ import com.naplanner.app.domain.util.StreakCalculator
 import com.naplanner.app.presentation.components.AnimatedNumber
 import com.naplanner.app.presentation.components.CircularProgressRing
 import com.naplanner.app.presentation.components.EmptyState
-import com.naplanner.app.presentation.components.NaFab
+import androidx.compose.material.icons.rounded.RateReview
+import androidx.compose.material.icons.rounded.Flag
+import com.naplanner.app.presentation.components.SpeedAction
+import com.naplanner.app.presentation.components.NaSpeedDial
 import com.naplanner.app.presentation.components.NaSectionHeader
 import com.naplanner.app.presentation.components.NaWeekDay
 import com.naplanner.app.presentation.components.StatisticCard
@@ -88,11 +93,13 @@ import com.naplanner.app.presentation.components.minutesLabel
 import com.naplanner.app.presentation.theme.NaDimens
 import com.naplanner.app.presentation.theme.NaMotion
 import com.naplanner.app.presentation.theme.extended
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -111,8 +118,10 @@ class DashboardViewModel(
     private val widgetUpdater: com.naplanner.app.data.widget.WidgetUpdater? = null
 ) : ViewModel() {
 
+    @Immutable  // stable UI model — skippable recomposition
     data class TaskRow(val task: Task, val occurrence: Occurrence, val category: Category?)
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val today: Long = DateUtils.todayEpochDay(),
         val selected: Long = DateUtils.todayEpochDay(),
@@ -205,6 +214,10 @@ class DashboardViewModel(
             userName = w.s.userName,
             loaded = true
         )
+        // Day stats, period stats, streaks and row sorting run on every data
+        // change AND on every tab return — keep them on a background dispatcher
+        // so the first frame of the tab is never blocked by this pipeline.
+        .flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun completeOccurrence(id: Long, late: Boolean) {
@@ -249,7 +262,8 @@ fun DashboardScreen(
     onOpenTemplates: () -> Unit = {},
     onOpenReport: () -> Unit = {},
     onOpenPlan: () -> Unit = {},
-    onOpenProfile: () -> Unit = {}
+    onOpenProfile: () -> Unit = {},
+    onOpenGoals: () -> Unit = {}
 ) {
     val vm: DashboardViewModel = viewModel(
         factory = viewModelFactory {
@@ -698,13 +712,19 @@ fun DashboardScreen(
             }
         }
 
-        // Floating Add Task — always one tap away on Home.
-        NaFab(
-            label = stringResource(R.string.add_task),
-            onClick = { onOpenEditor(-1L) },
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = NaDimens.ScreenPadding, bottom = NaDimens.SpacingLG)
+        // Smart floating action menu — one tap reveals the four most
+        // common entry points (task / goal / focus / review) in place,
+        // without ever covering the bottom navigation bar.
+        NaSpeedDial(
+            actions = listOf(
+                SpeedAction(Icons.Rounded.Add, stringResource(R.string.add_task)) { onOpenEditor(-1L) },
+                SpeedAction(Icons.Rounded.Flag, stringResource(R.string.add_goal)) { onOpenGoals() },
+                SpeedAction(Icons.Rounded.Bolt, stringResource(R.string.start_focus)) { onOpenFocus() },
+                SpeedAction(Icons.Rounded.RateReview, stringResource(R.string.daily_review)) { onOpenReview() }
+            ),
+            modifier = Modifier.fillMaxSize(),
+            fabDescription = stringResource(R.string.speed_dial_expand),
+            scrimDescription = stringResource(R.string.close_menu)
         )
     }
 
