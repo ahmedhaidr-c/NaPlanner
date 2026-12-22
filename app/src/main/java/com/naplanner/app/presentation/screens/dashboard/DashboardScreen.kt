@@ -214,11 +214,12 @@ class DashboardViewModel(
             userName = w.s.userName,
             loaded = true
         )
-        // Day stats, period stats, streaks and row sorting run on every data
-        // change AND on every tab return — keep them on a background dispatcher
-        // so the first frame of the tab is never blocked by this pipeline.
-        .flowOn(Dispatchers.Default)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
+    }
+    // Day stats, period stats, streaks and row sorting run on every data
+    // change AND on every tab return — keep them on a background dispatcher
+    // so the first frame of the tab is never blocked by this pipeline.
+    .flowOn(Dispatchers.Default)
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun completeOccurrence(id: Long, late: Boolean) {
         viewModelScope.launch {
