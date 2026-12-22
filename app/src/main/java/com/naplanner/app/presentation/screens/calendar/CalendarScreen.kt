@@ -36,6 +36,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,11 +60,13 @@ import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.domain.util.ProductivityCalculator
 import com.naplanner.app.presentation.components.EmptyState
 import com.naplanner.app.presentation.components.minutesLabel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import java.time.LocalDate
@@ -91,6 +94,7 @@ class CalendarViewModel(
 
     data class CalEntry(val task: Task, val occurrence: Occurrence)
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val mode: ViewMode = ViewMode.MONTH,
         val monthAnchor: LocalDate = LocalDate.now().withDayOfMonth(1),
@@ -144,7 +148,9 @@ class CalendarViewModel(
         }
         tasksRepo.observeOccurrences(from, to).map { occs ->
             buildState(p, occs, from, to, today, nowMin)
-        }
+            // Month/week/year grid assembly over hundreds of cells stays off
+            // the main thread so month swipes and tab returns never jank.
+        }.flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     private fun buildState(
