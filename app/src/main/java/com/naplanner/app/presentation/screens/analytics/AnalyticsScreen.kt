@@ -31,6 +31,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Scaffold
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -88,6 +89,7 @@ class AnalyticsViewModel(
 
     enum class Period { DAY, WEEK, MONTH, YEAR }
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val period: Period = Period.WEEK,
         val current: PeriodStats = PeriodStats(),
