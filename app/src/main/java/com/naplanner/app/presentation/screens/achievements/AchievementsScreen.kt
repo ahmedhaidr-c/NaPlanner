@@ -97,9 +97,10 @@ class AchievementsViewModel(
             progressStreak30 = streaks.longest.coerceAtMost(30),
             loaded = true
         )
-        // Achievement/streak evaluation loops run off the main thread.
-        .flowOn(Dispatchers.Default)
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
+    }
+    // Achievement/streak evaluation loops run off the main thread.
+    .flowOn(Dispatchers.Default)
+    .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 }
 
 @Composable
