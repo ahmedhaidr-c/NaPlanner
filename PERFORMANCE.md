@@ -67,3 +67,27 @@ signed RELEASE APK, edit the workflow: `gradle :app:assembleRelease
 :app:testDebugUnitTest` and publish `app/build/outputs/apk/release/*.apk`
 (the bot connection cannot modify workflow files itself — GitHub Apps need
 the "workflows" permission for that).
+
+## 6. Build repair log (2026-12-22 — how v3.1.0 actually got green)
+
+The v3.1.0 code had never compiled when the signing commit landed: three
+infrastructure bugs turned every CI run red. Each cause below was read from
+the actual `build_log.txt` (published to the `ci-failure` release), never
+guessed:
+
+| # | CI error observed | Root cause | Fix |
+|---|-------------------|-----------|-----|
+| 1 | `ScriptCompilationException: Unresolved reference: util` — build died in 18 s | `java.util.Base64` does not resolve inside the Kotlin DSL script scope | top-level `import java.util.Base64` in `app/build.gradle.kts` |
+| 2 | `IllegalArgumentException: Illegal base64 character a` | `Base64.getDecoder()` (strict RFC 4648) rejects the line breaks inside the 48-line keystore blob | `Base64.getMimeDecoder()` |
+| 3 | the committed keystore decoded to an unusable keystore | `app/signing/naplanner-dev.jks.b64` had been corrupted in transit on push | restored the pristine local copy (byte-identical; decodes to the napdev key, alias `naplanner`) |
+| 4 | 29 Kotlin compile errors on the first real compilation | missing `androidx.compose.ui.unit.dp` import in `NaInteractions.kt`; `.flowOn(…)` chained on the `UiState(…)` expression INSIDE three `combine` lambdas (compiler reads it as `flowOn` on a non-Flow receiver); `SwipeToDismissBox` has no `gesturesEnabled` parameter in this material3 version; missing `fillMaxWidth` import in `TasksScreen` | imports added; `flowOn` moved outside the lambdas so it applies to the combine flow; swipe pause during multi-selection now lives in `confirmValueChange` returning false |
+
+Final state: CI green on commit `a735b26` — `compileDebugKotlin`, the 50
+unit tests and `assembleDebug` all pass; APK auto-published to the
+`dev-build` release (66.15 MB, `versionName` 3.1.0 verified in the merged
+manifest, v2 signature block present = napdev-signed).
+
+Install note: APKs signed before the napdev key existed (v3.0.0 and older
+dev builds) used ephemeral CI keys, so Android will refuse an in-place
+update — export a JSON backup from the old app first (Profile → Data →
+Backup), uninstall, install this build, then restore.
