@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.AccessTime
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CalendarMonth
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Flag
@@ -50,7 +51,26 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.material3.SwipeToDismissBox
+import androidx.compose.material3.SwipeToDismissBoxValue
+import androidx.compose.material3.rememberSwipeToDismissBoxState
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import com.naplanner.app.presentation.components.NaConfirmDialog
+import com.naplanner.app.presentation.components.NaIconButton
+import com.naplanner.app.presentation.components.SecondaryCompactButton
+import com.naplanner.app.presentation.theme.NaDimens
+import com.naplanner.app.presentation.theme.NaMotion
+import com.naplanner.app.presentation.theme.extended
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -95,11 +115,13 @@ import com.naplanner.app.presentation.components.categoryDisplayName
 import com.naplanner.app.presentation.components.hexColor
 import com.naplanner.app.presentation.components.minutesLabel
 import com.naplanner.app.presentation.components.priorityColor
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import java.util.Locale
@@ -114,6 +136,7 @@ class TasksViewModel(
 
     enum class Filter { TODAY, UPCOMING, COMPLETED, OVERDUE, ALL }
 
+    @Immutable  // stable UI model — skippable recomposition
     data class TaskRow(
         val task: Task,
         val occurrence: Occurrence,
@@ -122,6 +145,7 @@ class TasksViewModel(
         val subtaskTotal: Int
     )
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val rows: List<TaskRow> = emptyList(),
         val today: Long = 0L
@@ -169,8 +193,11 @@ class TasksViewModel(
             tasksRepo.observeSubtaskCounts()
         ) { occs, subCounts ->
             val countMap: Map<Long, SubtaskCountRow> = subCounts.associateBy { it.taskId }
+            // O(1) task lookup instead of firstOrNull per occurrence —
+            // building rows is linear instead of quadratic on big lists.
+            val taskById = tasks.associateBy { it.id }
             val rows = occs.mapNotNull { occ ->
-                val task = tasks.firstOrNull { it.id == occ.taskId } ?: return@mapNotNull null
+                val task = taskById[occ.taskId] ?: return@mapNotNull null
                 if (cat != null && task.categoryId != cat) return@mapNotNull null
                 if (q.isNotBlank() && !task.title.contains(q, ignoreCase = true)) return@mapNotNull null
                 val keep = when (f) {
@@ -192,6 +219,10 @@ class TasksViewModel(
             }
             UiState(rows = rows, today = today)
         }
+        // Filtering + grouping thousands of rows must never run on the main
+        // thread — move the whole row-building pipeline to a background
+        // dispatcher; only the final UiState value reaches the UI.
+        .flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     fun setFilter(f: Filter) {
@@ -224,6 +255,67 @@ class TasksViewModel(
 
     fun setPriority(taskId: Long, priority: Priority) {
         viewModelScope.launch { tasksRepo.setPriority(taskId, priority) }
+    }
+
+    // ---- Contextual multi-selection ----
+    private val _selection = MutableStateFlow<Set<Long>>(emptySet())
+    val selectionState: kotlinx.coroutines.flow.StateFlow<Set<Long>> = _selection
+
+    fun toggleSelection(id: Long) {
+        _selection.value = _selection.value.let { if (id in it) it - id else it + id }
+    }
+
+    fun clearSelection() {
+        _selection.value = emptySet()
+    }
+
+    /** Completes selected non-completed occurrences; overdue ones are marked late. */
+    fun completeSelectedOccurrences(occurrences: List<Occurrence>) {
+        if (occurrences.isEmpty()) return
+        viewModelScope.launch {
+            val today = DateUtils.todayEpochDay()
+            val nowMin = DateUtils.nowMinutes()
+            occurrences.forEach { occ ->
+                if (occ.status == OccurrenceStatus.PENDING || occ.status == OccurrenceStatus.POSTPONED) {
+                    val late = ProductivityCalculator.isOverdue(occ, today, nowMin)
+                    tasksRepo.completeOccurrence(occ.id, late)
+                }
+            }
+            achievements.evaluate()
+            _selection.value = emptySet()
+        }
+    }
+
+    /** Deletes the tasks behind the selected rows with a single Undo for the batch. */
+    fun deleteSelectedWithUndo(tasks: List<Task>) {
+        if (tasks.isEmpty()) return
+        viewModelScope.launch {
+            val deleted = tasks.distinctBy { it.id }.map { task ->
+                val subtasks = tasksRepo.subtasksOf(task.id)
+                tasksRepo.deleteTask(task.id)
+                DeletedTask(task, subtasks)
+            }
+            widgetUpdater?.updateAll()
+            _batchDeleteEvents.value = deleted
+            _selection.value = emptySet()
+        }
+    }
+
+    private val _batchDeleteEvents = MutableStateFlow<List<DeletedTask>>(emptyList())
+
+    /** Emits the batch right after selected tasks were deleted (Undo restores all). */
+    val batchDeleteEvents: kotlinx.coroutines.flow.StateFlow<List<DeletedTask>> = _batchDeleteEvents
+
+    fun restoreAll(deleted: List<DeletedTask>) {
+        viewModelScope.launch {
+            deleted.forEach { tasksRepo.restoreTask(it.task, it.subtasks) }
+            widgetUpdater?.updateAll()
+            clearBatchDeleteEvent()
+        }
+    }
+
+    fun clearBatchDeleteEvent() {
+        _batchDeleteEvents.value = emptyList()
     }
 
     // ---- Undo-able delete ----
@@ -302,6 +394,24 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
         }
     }
 
+    // Batch undo for multi-selection delete — one snackbar restores everything.
+    val batchDeleteEvents by vm.batchDeleteEvents.collectAsStateWithLifecycle()
+    LaunchedEffect(batchDeleteEvents) {
+        if (batchDeleteEvents.isEmpty()) return@LaunchedEffect
+        val result = snackbarHostState.showSnackbar(
+            message = context.getString(R.string.tasks_deleted_count, batchDeleteEvents.size),
+            actionLabel = context.getString(R.string.undo),
+            duration = SnackbarDuration.Short
+        )
+        if (result == SnackbarResult.ActionPerformed) {
+            vm.restoreAll(batchDeleteEvents)
+        } else {
+            vm.clearBatchDeleteEvent()
+        }
+    }
+
+    val selection by vm.selectionState.collectAsStateWithLifecycle()
+
     val filter by vm.filterState.collectAsStateWithLifecycle()
     var categoryMenu by remember { mutableStateOf(false) }
     val selectedCategory by vm.categoryFilterState.collectAsStateWithLifecycle()
@@ -330,8 +440,9 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
             }
         }
     ) { padding ->
+        Box(Modifier.padding(padding).fillMaxSize()) {
         Column(
-            modifier = Modifier.padding(padding).fillMaxSize()
+            modifier = Modifier.fillMaxSize()
         ) {
             com.naplanner.app.presentation.components.SearchField(
                 value = query,
@@ -437,9 +548,69 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
                             )
                         }
                         items(rows, key = { it.occurrence.id }) { row ->
+                            // Swipe gestures: toward End = complete (undo-safe),
+                            // toward Start = delete with Undo snackbar. Gestures
+                            // pause while multi-selecting so taps stay precise.
+                            val dismissState = rememberSwipeToDismissBoxState(
+                                confirmValueChange = { value ->
+                                    when (value) {
+                                        SwipeToDismissBoxValue.StartToEnd -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            val occ = row.occurrence
+                                            if (occ.status == OccurrenceStatus.COMPLETED) {
+                                                vm.uncompleteOccurrence(occ.id)
+                                            } else if (ProductivityCalculator.isOverdue(occ, state.today, DateUtils.nowMinutes())) {
+                                                lateConfirmOcc = occ
+                                            } else {
+                                                vm.completeOccurrence(occ.id, late = false)
+                                            }
+                                            false
+                                        }
+                                        SwipeToDismissBoxValue.EndToStart -> {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            vm.deleteTaskWithUndo(row.task)
+                                            false
+                                        }
+                                        else -> false
+                                    }
+                                }
+                            )
+                            SwipeToDismissBox(
+                                state = dismissState,
+                                modifier = Modifier.animateItemPlacement(),
+                                gesturesEnabled = selection.isEmpty(),
+                                backgroundContent = {
+                                    val bgColor = when (dismissState.targetValue) {
+                                        SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.extended.success
+                                        SwipeToDismissBoxValue.EndToStart -> MaterialTheme.colorScheme.errorContainer
+                                        else -> Color.Transparent
+                                    }
+                                    Box(
+                                        Modifier
+                                            .fillMaxSize()
+                                            .background(bgColor, RoundedCornerShape(NaDimens.RadiusCard))
+                                    ) {
+                                        Icon(
+                                            Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            tint = Color.White.copy(alpha = 0.92f),
+                                            modifier = Modifier
+                                                .align(Alignment.CenterStart)
+                                                .padding(start = 20.dp)
+                                        )
+                                        Icon(
+                                            Icons.Rounded.Delete,
+                                            contentDescription = null,
+                                            tint = Color.White.copy(alpha = 0.92f),
+                                            modifier = Modifier
+                                                .align(Alignment.CenterEnd)
+                                                .padding(end = 20.dp)
+                                        )
+                                    }
+                                }
+                            ) {
                             TaskRowItem(
                                 row = row,
-                                modifier = Modifier.animateItemPlacement(),
                                 onComplete = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                     val occ = row.occurrence
@@ -458,12 +629,78 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
                                     timeEnd = row.occurrence.endMinutes
                                 },
                                 onPriority = { priorityTask = row.task },
-                                onDelete = { deleteTask = row.task }
+                                onDelete = { deleteTask = row.task },
+                                selectionMode = selection.isNotEmpty(),
+                                selected = row.occurrence.id in selection,
+                                onToggleSelect = { vm.toggleSelection(row.occurrence.id) }
                             )
+                            }
                         }
                     }
                 }
             }
+        }
+
+        // ---- Contextual toolbar (multi-selection) ----
+        // Appears only while rows are selected; slides away cleanly otherwise.
+        AnimatedVisibility(
+            visible = selection.isNotEmpty(),
+            modifier = Modifier.align(Alignment.BottomCenter),
+            enter = slideInVertically(tween(NaMotion.Normal)) { it / 2 } + fadeIn(tween(NaMotion.Normal)),
+            exit = slideOutVertically(tween(NaMotion.Fast)) { it / 2 } + fadeOut(tween(NaMotion.Fast))
+        ) {
+            val selRows = state.rows.filter { it.occurrence.id in selection }
+            val pendingOccs = selRows
+                .filter { it.occurrence.status == OccurrenceStatus.PENDING || it.occurrence.status == OccurrenceStatus.POSTPONED }
+                .map { it.occurrence }
+            Surface(
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp),
+                color = MaterialTheme.colorScheme.surface,
+                border = BorderStroke(
+                    NaDimens.StrokeThin,
+                    MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+                ),
+                shadowElevation = 8.dp,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        stringResource(R.string.selection_count, selection.size),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.weight(1f)
+                    )
+                    SecondaryCompactButton(
+                        text = stringResource(R.string.selection_complete),
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.completeSelectedOccurrences(pendingOccs)
+                        },
+                        icon = Icons.Rounded.CheckCircle
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    TextButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            vm.deleteSelectedWithUndo(selRows.map { it.task })
+                        }
+                    ) {
+                        Text(
+                            stringResource(R.string.selection_delete),
+                            color = MaterialTheme.colorScheme.error
+                        )
+                    }
+                    NaIconButton(
+                        icon = Icons.Rounded.Close,
+                        contentDescription = stringResource(R.string.selection_clear),
+                        onClick = { vm.clearSelection() }
+                    )
+                }
+            }
+        }
         }
     }
 
@@ -574,10 +811,12 @@ fun TasksScreen(container: AppContainer, onOpenEditor: (Long) -> Unit, embedded:
     }
 
     deleteTask?.let { task ->
-        ConfirmDialog(
+        NaConfirmDialog(
             title = stringResource(R.string.delete),
             message = stringResource(R.string.delete_task_confirm),
             confirmLabel = stringResource(R.string.delete),
+            dismissLabel = stringResource(R.string.cancel),
+            icon = Icons.Rounded.Delete,
             onConfirm = {
                 vm.deleteTaskWithUndo(task)
                 deleteTask = null
@@ -630,16 +869,34 @@ private fun TaskRowItem(
     onPostpone: () -> Unit,
     onChangeTime: () -> Unit,
     onPriority: () -> Unit,
-    onDelete: () -> Unit
+    onDelete: () -> Unit,
+    selectionMode: Boolean = false,
+    selected: Boolean = false,
+    onToggleSelect: () -> Unit = {}
 ) {
     val done = row.occurrence.status == OccurrenceStatus.COMPLETED
     var menu by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
+    val shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard)
 
     Surface(
-        shape = RoundedCornerShape(com.naplanner.app.presentation.theme.NaDimens.RadiusCard),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)),
+        shape = shape,
+        color = if (selected) MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.16f)
+        else MaterialTheme.colorScheme.surface,
+        border = BorderStroke(
+            width = if (selected) 2.dp else 1.dp,
+            color = if (selected) MaterialTheme.colorScheme.primary
+            else MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f)
+        ),
         modifier = modifier
+            .clip(shape)
+            .combinedClickable(
+                onClick = { if (selectionMode) onToggleSelect() else onEdit() },
+                onLongClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onToggleSelect()
+                }
+            )
     ) {
         Row(
             modifier = Modifier.padding(12.dp),
