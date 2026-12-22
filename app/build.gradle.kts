@@ -31,7 +31,7 @@ android {
         val encoded = file("$projectDir/signing/naplanner-dev.jks.b64")
         if (encoded.exists()) {
             devKeystore.parentFile.mkdirs()
-            devKeystore.writeBytes(Base64.getDecoder().decode(encoded.readText().trim()))
+            devKeystore.writeBytes(Base64.getMimeDecoder().decode(encoded.readText().trim()))
         }
     }
 
