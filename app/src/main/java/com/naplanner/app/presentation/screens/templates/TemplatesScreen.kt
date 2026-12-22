@@ -57,6 +57,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -82,9 +83,11 @@ import com.naplanner.app.domain.util.DateUtils
 import com.naplanner.app.presentation.components.EmptyState
 import com.naplanner.app.presentation.components.DatePickerField
 import com.naplanner.app.presentation.components.iconForCategory
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -97,6 +100,7 @@ class TemplatesViewModel(
     private val appContext: android.content.Context
 ) : ViewModel() {
 
+    @Immutable  // stable UI model — skippable recomposition
     data class UiState(
         val templates: List<Template> = emptyList(),
         val search: String = "",
@@ -117,6 +121,8 @@ class TemplatesViewModel(
             else -> filtered.filter { !it.isPrebuilt }
         }
         UiState(templates = visible, search = s, tab = t)
+        // Template sorting/filtering stays off the main thread.
+        .flowOn(Dispatchers.Default)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), UiState())
 
     /** Resolves prebuilt resource keys through the APP context, so search
