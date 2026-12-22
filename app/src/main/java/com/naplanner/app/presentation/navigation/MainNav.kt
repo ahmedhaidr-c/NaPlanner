@@ -199,7 +199,8 @@ private fun AppNavHost(
                 onOpenTemplates = { navController.navigate(Routes.TEMPLATES) },
                 onOpenReport = { navController.navigate(Routes.MONTHLY_REPORT) },
                 onOpenPlan = { navController.navigate(Routes.PLAN) },
-                onOpenProfile = { navigateTabSafe(navController, Routes.MORE) }
+                onOpenProfile = { navigateTabSafe(navController, Routes.MORE) },
+                onOpenGoals = { navController.navigate(Routes.GOALS) }
             )
         }
         composable(Routes.PLAN) {
